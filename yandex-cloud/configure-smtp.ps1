@@ -28,20 +28,32 @@ switch ($choice) {
   default { throw "Неверный выбор." }
 }
 
-$smtpUser = (Read-Host "Логин SMTP (обычно ваш email, напр. mybox@yandex.ru)").Trim()
+$smtpUser = (Read-Host "Логин SMTP (полный email, напр. mybox@yandex.ru)").Trim()
+if ($smtpUser -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') {
+  throw "Логин SMTP должен быть адресом почты (например, vova@yandex.ru). Получено значение без '@'."
+}
 $smtpFrom = (Read-Host "От кого отправлять (Enter = $smtpUser)").Trim()
 if (-not $smtpFrom) { $smtpFrom = $smtpUser }
 
-$securePass = Read-Host "Пароль приложения SMTP (ввод скрыт — НЕ обычный пароль от почты!)" -AsSecureString
+Write-Host "Совет: в Windows PowerShell вставляйте пароль правой кнопкой мыши (не Ctrl+V)." -ForegroundColor DarkGray
+$securePass = Read-Host "Пароль приложения SMTP (ввод скрыт)" -AsSecureString
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePass)
 try {
-  $smtpPass = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+  $rawPass = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
 } finally {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
 }
-if (-not $smtpUser -or -not $smtpPass -or -not $smtpHost) {
-  throw "SMTP_HOST, SMTP_USER и SMTP_PASS обязательны."
+# Убираем пробелы и переводы строк (Yandex/Gmail часто показывают пароль группами по 4 символа)
+$smtpPass = ($rawPass -replace '\s+', '')
+$rawPass = $null
+
+if (-not $smtpPass) {
+  throw "Пароль приложения пустой."
 }
+if ($smtpPass -notmatch '^[\x21-\x7E]+$') {
+  throw "В пароле обнаружены недопустимые символы (возможно, вставился Ctrl+V как спецсимвол или русская раскладка). Повторите вставку правой кнопкой мыши."
+}
+Write-Host "Принят пароль длиной $($smtpPass.Length) символов (содержимое скрыто)." -ForegroundColor DarkGray
 
 $versions = yc serverless function version list --function-name $FunctionName --format json | ConvertFrom-Json
 $latest = ($versions | Sort-Object created_at -Descending | Select-Object -First 1)
@@ -82,9 +94,14 @@ yc serverless function version create `
   --source-path $zipPath `
   --service-account-id $ver.service_account_id `
   --environment $envArg | Out-Null
+$ycExit = $LASTEXITCODE
 
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 $smtpPass = $null
+
+if ($ycExit -ne 0) {
+  throw "Не удалось обновить функцию $FunctionName (код $ycExit). SMTP НЕ подключён."
+}
 
 Write-Host "`nSMTP успешно подключён к $FunctionName!" -ForegroundColor Green
 Write-Host "Отправка 6-значных кодов подтверждения при регистрации активна." -ForegroundColor Cyan
