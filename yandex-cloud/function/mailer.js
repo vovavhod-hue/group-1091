@@ -16,15 +16,8 @@ function isSmtpConfigured() {
   return Boolean(host && user && pass);
 }
 
-async function sendVerificationCodeEmail(toEmail, fullName, code) {
-  const cfg = getSmtpConfig();
-  if (!cfg.host || !cfg.user || !cfg.pass) {
-    const err = new Error('SMTP not configured');
-    err.code = 'SMTP_MISSING';
-    throw err;
-  }
-
-  const transporter = nodemailer.createTransport({
+function createTransporter(cfg) {
+  return nodemailer.createTransport({
     host: cfg.host,
     port: cfg.port,
     secure: cfg.port === 465,
@@ -36,6 +29,78 @@ async function sendVerificationCodeEmail(toEmail, fullName, code) {
     greetingTimeout: 10000,
     socketTimeout: 12000,
   });
+}
+
+function classifySmtpError(err) {
+  const code = String((err && err.code) || '');
+  const responseCode = Number((err && err.responseCode) || 0) || null;
+  const response = String((err && err.response) || '');
+  const command = String((err && err.command) || '');
+
+  if (code === 'EAUTH' || responseCode === 535 || responseCode === 534) {
+    return {
+      code: code || 'EAUTH',
+      responseCode,
+      command,
+      hint: 'Яндекс Почта отклонила логин или пароль приложения (535). Проверьте пароль приложения в Яндекс ID и включите доступ для почтовых программ (IMAP / пароли приложений) в настройках Яндекс Почты.',
+    };
+  }
+  if (responseCode === 554 || /spam|rejected/i.test(response)) {
+    return {
+      code: code || 'ESPAM',
+      responseCode,
+      command,
+      hint: 'Почтовый сервер отклонил письмо (антиспам 554). Подтвердите отправку в веб-интерфейсе Яндекс Почты или отправьте 1 тестовое письмо вручную.',
+    };
+  }
+  if (responseCode === 553 || responseCode === 550 || responseCode === 501) {
+    return {
+      code: code || 'ERECIPIENT',
+      responseCode,
+      command,
+      hint: 'Сервер отклонил адрес отправителя или получателя (проверьте SMTP_FROM и email получателя).',
+    };
+  }
+  if (code === 'ETIMEDOUT' || code === 'ECONNECTION' || code === 'ESOCKET' || code === 'ECONNREFUSED') {
+    return {
+      code,
+      responseCode,
+      command,
+      hint: 'Не удалось подключиться к SMTP-серверу (таймаут или закрытый порт).',
+    };
+  }
+  return {
+    code: code || 'UNKNOWN',
+    responseCode,
+    command,
+    hint: 'Ошибка отправки через SMTP.',
+  };
+}
+
+async function verifySmtpConnection() {
+  const cfg = getSmtpConfig();
+  if (!cfg.host || !cfg.user || !cfg.pass) {
+    return { ok: false, code: 'SMTP_MISSING', responseCode: null, hint: 'SMTP не настроен.' };
+  }
+  const transporter = createTransporter(cfg);
+  try {
+    await transporter.verify();
+    return { ok: true, host: cfg.host, port: cfg.port };
+  } catch (err) {
+    const info = classifySmtpError(err);
+    return { ok: false, host: cfg.host, port: cfg.port, ...info };
+  }
+}
+
+async function sendVerificationCodeEmail(toEmail, fullName, code) {
+  const cfg = getSmtpConfig();
+  if (!cfg.host || !cfg.user || !cfg.pass) {
+    const err = new Error('SMTP not configured');
+    err.code = 'SMTP_MISSING';
+    throw err;
+  }
+
+  const transporter = createTransporter(cfg);
 
   const safeName = String(fullName || 'студент')
     .replace(/&/g, '&amp;')
@@ -80,5 +145,7 @@ async function sendVerificationCodeEmail(toEmail, fullName, code) {
 
 module.exports = {
   isSmtpConfigured,
+  classifySmtpError,
+  verifySmtpConnection,
   sendVerificationCodeEmail,
 };

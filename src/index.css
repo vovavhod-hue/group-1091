@@ -25,6 +25,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   --bg-page: #141415;
   --bg-sidebar: #0f0f10;
   --bg-card: #19191b;
@@ -129,6 +130,16 @@
 
 .animate-fade-in {
   animation: fadeInUp 0.28s var(--ease-ui) both;
+}
+
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark select:-webkit-autofill {
+  -webkit-text-fill-color: #ededed;
+  -webkit-box-shadow: 0 0 0 1000px #141415 inset;
+  box-shadow: 0 0 0 1000px #141415 inset;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 .pb-safe {

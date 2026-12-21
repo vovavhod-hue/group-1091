@@ -9,7 +9,12 @@ const {
   signToken,
   verifyToken,
 } = require('./auth');
-const { isSmtpConfigured, sendVerificationCodeEmail } = require('./mailer');
+const {
+  isSmtpConfigured,
+  classifySmtpError,
+  verifySmtpConnection,
+  sendVerificationCodeEmail,
+} = require('./mailer');
 const { isTelegramConfigured, escapeHtml, sendTelegramMessage } = require('./telegram');
 
 const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
@@ -229,6 +234,11 @@ module.exports.handler = async function (event, context) {
       });
     }
 
+    if (action === 'auth.smtpDiag') {
+      const diag = await verifySmtpConnection();
+      return respond(diag.ok ? 200 : 502, diag);
+    }
+
     await ensureInitialized(context);
 
     // === PUBLIC ROUTES ===
@@ -305,10 +315,13 @@ module.exports.handler = async function (event, context) {
       try {
         await sendVerificationCodeEmail(email, name, code);
       } catch (mailErr) {
-        console.error('SMTP send failed:', mailErr && mailErr.message);
+        const info = classifySmtpError(mailErr);
+        console.error('SMTP send failed:', info.code, info.responseCode, mailErr && mailErr.message);
         await deleteItem('pending_reg', email);
         return respond(502, {
-          error: 'Не удалось отправить письмо с кодом. Проверьте почту или настройки SMTP.',
+          error: info.hint,
+          smtpCode: info.code,
+          smtpResponseCode: info.responseCode,
         });
       }
 
@@ -355,9 +368,12 @@ module.exports.handler = async function (event, context) {
       try {
         await sendVerificationCodeEmail(email, pending.name, code);
       } catch (mailErr) {
-        console.error('SMTP resend failed:', mailErr && mailErr.message);
+        const info = classifySmtpError(mailErr);
+        console.error('SMTP resend failed:', info.code, info.responseCode, mailErr && mailErr.message);
         return respond(502, {
-          error: 'Не удалось отправить письмо. Попробуйте позже.',
+          error: info.hint,
+          smtpCode: info.code,
+          smtpResponseCode: info.responseCode,
         });
       }
 
