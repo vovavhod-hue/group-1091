@@ -6,7 +6,6 @@ import {
   Table2,
   Trash2,
   TrendingUp,
-  UserPlus,
 } from 'lucide-react';
 import { CONTROL_TYPE_LABELS, SUBJECT_COLORS } from '../config/groups';
 import { useApp } from '../context/AppContext';
@@ -31,7 +30,7 @@ import {
 } from '../components/ui';
 
 export function GradesPage() {
-  const { data, currentUser, isStarosta, addGrade, deleteGrade, addStudent } = useApp();
+  const { data, currentUser, canManage, addGrade, deleteGrade } = useApp();
   const [tab, setTab] = useState<'journal' | 'calculator'>('journal');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
 
@@ -43,13 +42,8 @@ export function GradesPage() {
   const [gradeLabel, setGradeLabel] = useState('Практика');
   const [gradeDate, setGradeDate] = useState(getTodayISO());
 
-  // Add student modal
-  const [studentModalOpen, setStudentModalOpen] = useState(false);
-  const [newStudentName, setNewStudentName] = useState('');
-  const [newStudentSubgroup, setNewStudentSubgroup] = useState<1 | 2>(1);
-
   // Calculator state
-  const myStudentId = currentUser?.studentId ?? data.students[0]?.id ?? '';
+  const myStudentId = currentUser?.id ?? data.students[0]?.id ?? '';
   const [calcStudentId, setCalcStudentId] = useState(myStudentId);
   const [calcSubjectId, setCalcSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [simulatedGrades, setSimulatedGrades] = useState<(2 | 3 | 4 | 5)[]>([]);
@@ -65,14 +59,6 @@ export function GradesPage() {
       date: gradeDate,
     });
     setGradeModalOpen(false);
-  };
-
-  const handleAddStudent = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newStudentName.trim().length < 2) return;
-    addStudent(newStudentName, newStudentSubgroup);
-    setNewStudentName('');
-    setStudentModalOpen(false);
   };
 
   // Calculator computations
@@ -121,31 +107,21 @@ export function GradesPage() {
         title="Оценки и средний балл"
         subtitle="Общий журнал группы и калькулятор прогноза стипендии"
         actions={
-          isStarosta && (
-            <>
-              <button
-                type="button"
-                onClick={() => setStudentModalOpen(true)}
-                className={btnSecondary}
-              >
-                <UserPlus className="h-4 w-4" />
-                Студент
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setGradeSubjectId(
-                    selectedSubjectId !== 'all' ? selectedSubjectId : data.subjects[0]?.id ?? ''
-                  );
-                  setGradeStudentId(data.students[0]?.id ?? '');
-                  setGradeModalOpen(true);
-                }}
-                className={btnPrimary}
-              >
-                <Plus className="h-4 w-4" />
-                Выставить оценку
-              </button>
-            </>
+          canManage && (
+            <button
+              type="button"
+              onClick={() => {
+                setGradeSubjectId(
+                  selectedSubjectId !== 'all' ? selectedSubjectId : data.subjects[0]?.id ?? ''
+                );
+                setGradeStudentId(data.students[0]?.id ?? '');
+                setGradeModalOpen(true);
+              }}
+              className={btnPrimary}
+            >
+              <Plus className="h-4 w-4" />
+              Выставить оценку
+            </button>
           )
         }
       />
@@ -244,7 +220,7 @@ export function GradesPage() {
                     {data.students.map((stu) => {
                       const stuGrades = data.grades.filter((g) => g.studentId === stu.id);
                       const overallAvg = calcAverage(stuGrades);
-                      const isMe = currentUser?.studentId === stu.id;
+                      const isMe = currentUser?.id === stu.id;
 
                       return (
                         <tr
@@ -359,7 +335,7 @@ export function GradesPage() {
                             >
                               <span className="font-mono text-sm font-bold">{g.value}</span>
                               <span className="text-[10px] opacity-80">{g.label}</span>
-                              {isStarosta && (
+                              {canManage && (
                                 <button
                                   type="button"
                                   onClick={() => deleteGrade(g.id)}
@@ -379,7 +355,7 @@ export function GradesPage() {
                         >
                           {avg !== null ? avg.toFixed(2) : '—'}
                         </span>
-                        {isStarosta && (
+                        {canManage && (
                           <button
                             type="button"
                             onClick={() => {
@@ -689,54 +665,6 @@ export function GradesPage() {
             </button>
             <button type="submit" className={btnPrimary}>
               Сохранить
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Add student modal */}
-      <Modal
-        open={studentModalOpen}
-        title="Добавить студента в журнал"
-        onClose={() => setStudentModalOpen(false)}
-      >
-        <form onSubmit={handleAddStudent} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Фамилия и имя
-            </label>
-            <input
-              type="text"
-              required
-              value={newStudentName}
-              onChange={(e) => setNewStudentName(e.target.value)}
-              placeholder="Сидоров Максим"
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-              Подгруппа
-            </label>
-            <select
-              value={newStudentSubgroup}
-              onChange={(e) => setNewStudentSubgroup(Number(e.target.value) as 1 | 2)}
-              className={inputClass}
-            >
-              <option value={1}>1-я подгруппа</option>
-              <option value={2}>2-я подгруппа</option>
-            </select>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setStudentModalOpen(false)}
-              className={btnSecondary}
-            >
-              Отмена
-            </button>
-            <button type="submit" className={btnPrimary}>
-              Добавить
             </button>
           </div>
         </form>

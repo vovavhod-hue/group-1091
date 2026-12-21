@@ -23,7 +23,7 @@ import {
 } from '../components/ui';
 
 export function MaterialsPage() {
-  const { data, isStarosta, currentUser, addMaterial, deleteMaterial } = useApp();
+  const { data, canManage, currentUser, addMaterial, deleteMaterial } = useApp();
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | MaterialCategory>('all');
@@ -139,7 +139,8 @@ export function MaterialsPage() {
             const catMeta = MATERIAL_CATEGORY_META[mat.category];
             const colors = SUBJECT_COLORS[catMeta.color] ?? SUBJECT_COLORS.indigo;
             const safeUrl = safeExternalUrl(mat.url);
-            const canDelete = isStarosta || mat.addedBy === currentUser?.name;
+            const canDelete =
+              canManage || mat.addedById === currentUser?.id || mat.addedBy === currentUser?.name;
 
             return (
               <Card key={mat.id} className="flex flex-col justify-between p-4">

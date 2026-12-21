@@ -1,20 +1,22 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
+  Crown,
   Database,
   Download,
-  GraduationCap,
   LogOut,
-  RotateCcw,
+  Plus,
+  RefreshCw,
   Send,
   ShieldCheck,
   Smartphone,
-  Upload,
   Users,
 } from 'lucide-react';
-import { AVAILABLE_GROUPS } from '../config/groups';
+import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
-import { SUPABASE_CONFIG_STATUS } from '../lib/supabase';
+import { SUPABASE_URL } from '../lib/supabase';
+import { getInitials } from '../lib/utils';
+import { UserRole } from '../types';
 import {
   Badge,
   btnDanger,
@@ -28,66 +30,167 @@ import {
 export function SettingsPage() {
   const {
     currentUser,
+    groups,
     data,
-    isStarosta,
-    switchDemoRole,
+    dataLoading,
+    isAdmin,
+    canManage,
     updateProfileName,
+    updateMemberRole,
+    addGroup,
     updateSemesterLabel,
     setParityReferenceDate,
     updateTelegramConfig,
     exportData,
-    importDataJson,
-    resetDemo,
+    refreshData,
     logout,
     canInstallPwa,
     isPwaInstalled,
     promptInstallPwa,
-    notify,
   } = useApp();
 
-  const fileRef = useRef<HTMLInputElement>(null);
   const [nameInput, setNameInput] = useState(currentUser?.name ?? '');
   const [semesterInput, setSemesterInput] = useState(data.semesterLabel);
   const [parityDate, setParityDate] = useState(data.parityReferenceDate);
+  const [newGroupId, setNewGroupId] = useState('');
+  const [newGroupSub, setNewGroupSub] = useState('');
+  const [groupErr, setGroupErr] = useState<string | null>(null);
+
   const [tgBot, setTgBot] = useState(data.telegramConfig.botUsername);
   const [tgChat, setTgChat] = useState(data.telegramConfig.chatId);
   const [tgRep, setTgRep] = useState(data.telegramConfig.notifyReplacements);
   const [tgHw, setTgHw] = useState(data.telegramConfig.notifyHomework);
   const [tgPolls, setTgPolls] = useState(data.telegramConfig.notifyPolls);
 
-  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const res = importDataJson(text);
-    if (!res.ok) notify(res.error ?? 'Ошибка импорта', 'error');
-    e.target.value = '';
+  const roleMeta = currentUser ? ROLE_META[currentUser.role] : ROLE_META.student;
+
+  const handleAddGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGroupErr(null);
+    const res = await addGroup(newGroupId, newGroupSub);
+    if (!res.ok) setGroupErr(res.error ?? 'Ошибка');
+    else {
+      setNewGroupId('');
+      setNewGroupSub('');
+    }
   };
 
   return (
     <div className="animate-fade-in space-y-5">
       <SectionHeader
-        title="Настройки и интеграции"
-        subtitle="Профиль, роли, резервные копии, PWA, подключение Supabase и Telegram-бота"
+        title="Настройки и управление"
+        subtitle="Профиль, выдача ролей, учебные группы, резервные копии и статус базы данных"
+        actions={
+          <button
+            type="button"
+            onClick={() => void refreshData()}
+            className={btnSecondary}
+          >
+            <RefreshCw className={`h-4 w-4 ${dataLoading ? 'animate-spin' : ''}`} />
+            Обновить из БД
+          </button>
+        }
       />
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Profile & Demo Role */}
-        <Card className="space-y-4 p-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-              <ShieldCheck className="h-4 w-4" />
+      {/* ADMIN ONLY: ROLE MANAGEMENT */}
+      {isAdmin && (
+        <Card className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+                <Crown className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Управление ролями группы {data.groupId}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Выдавайте роли «Староста» и «Зам. старосты» зарегистрированным участникам
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Профиль и роль
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Группа: <span className="font-mono font-semibold">{currentUser?.groupId}</span> ·{' '}
-                {currentUser?.email}
-              </p>
-            </div>
+            <Badge className={ROLE_META.admin.badgeClass}>
+              Участников: {data.students.length}
+            </Badge>
           </div>
+
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {data.students.map((member) => {
+              const meta = ROLE_META[member.role];
+              const isSelf = member.id === currentUser?.id;
+              return (
+                <div
+                  key={member.id}
+                  className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white ${
+                        member.avatarColor || 'bg-indigo-600'
+                      }`}
+                    >
+                      {getInitials(member.fullName)}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                          {member.fullName}
+                        </span>
+                        {isSelf && (
+                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300">
+                            Вы
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {member.email || '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 self-end sm:self-center">
+                    <Badge className={meta.badgeClass}>{meta.label}</Badge>
+                    <select
+                      aria-label={`Роль для ${member.fullName}`}
+                      value={member.role}
+                      onChange={(e) => void updateMemberRole(member.id, e.target.value as UserRole)}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                    >
+                      <option value="student">Студент</option>
+                      <option value="deputy">Зам. старосты</option>
+                      <option value="starosta">Староста</option>
+                      <option value="admin">Администратор</option>
+                    </select>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Profile */}
+        <Card className="space-y-4 p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">Мой профиль</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Группа: <span className="font-mono font-semibold">{currentUser?.groupId}</span> ·{' '}
+                  {currentUser?.email}
+                </p>
+              </div>
+            </div>
+            <Badge className={roleMeta.badgeClass}>{roleMeta.label}</Badge>
+          </div>
+
+          <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+            {roleMeta.description}
+          </p>
 
           <div className="flex gap-2">
             <input
@@ -95,54 +198,24 @@ export function SettingsPage() {
               value={nameInput}
               onChange={(e) => setNameInput(e.target.value)}
               className={inputClass}
-              placeholder="Ваше имя"
+              placeholder="Имя и фамилия"
             />
             <button
               type="button"
-              onClick={() => updateProfileName(nameInput)}
+              onClick={() => void updateProfileName(nameInput)}
               className={btnSecondary}
             >
               Сохранить
             </button>
           </div>
 
-          {!SUPABASE_CONFIG_STATUS.configured && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
-              <div className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                Переключатель роли (только для локального демо-режима)
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => switchDemoRole('starosta')}
-                  className={isStarosta ? btnPrimary : btnSecondary}
-                >
-                  <ShieldCheck className="h-4 w-4" />
-                  Староста
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchDemoRole('student')}
-                  className={!isStarosta ? btnPrimary : btnSecondary}
-                >
-                  <GraduationCap className="h-4 w-4" />
-                  Студент
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-                Староста может редактировать расписание, выставлять оценки, отмечать посещаемость,
-                публиковать замены и управлять очередью на лабы.
-              </p>
-            </div>
-          )}
-
-          <button type="button" onClick={logout} className={`${btnDanger} w-full`}>
+          <button type="button" onClick={() => void logout()} className={`${btnDanger} w-full`}>
             <LogOut className="h-4 w-4" />
             Выйти из аккаунта
           </button>
         </Card>
 
-        {/* Groups & Academic settings */}
+        {/* Groups & Semester */}
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
@@ -153,13 +226,13 @@ export function SettingsPage() {
                 Группы и семестр
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Регистрация сейчас открыта для {AVAILABLE_GROUPS.length} группы
+                Доступно групп для регистрации: {groups.length}
               </p>
             </div>
           </div>
 
           <div className="space-y-2">
-            {AVAILABLE_GROUPS.map((g) => (
+            {groups.map((g) => (
               <div
                 key={g.id}
                 className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 dark:border-indigo-900/60 dark:bg-indigo-950/35"
@@ -179,57 +252,84 @@ export function SettingsPage() {
                 </Badge>
               </div>
             ))}
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Чтобы добавить другие группы в выпадающий список, отредактируйте{' '}
-              <code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">
-                src/config/groups.ts
-              </code>{' '}
-              или таблицу <code className="rounded bg-slate-100 px-1 py-0.5 font-mono dark:bg-slate-800">public.groups</code> в Supabase.
-            </p>
           </div>
 
-          <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Название семестра
+          {isAdmin && (
+            <form
+              onSubmit={(e) => void handleAddGroup(e)}
+              className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800"
+            >
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Добавить новую группу
               </label>
-              <div className="flex gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <input
                   type="text"
-                  value={semesterInput}
-                  onChange={(e) => setSemesterInput(e.target.value)}
+                  value={newGroupId}
+                  onChange={(e) => setNewGroupId(e.target.value)}
+                  placeholder="Номер (напр. 24290907/1092)"
                   className={inputClass}
                 />
-                <button
-                  type="button"
-                  onClick={() => updateSemesterLabel(semesterInput)}
-                  className={btnSecondary}
-                >
-                  Ок
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Понедельник первой (нечётной) недели
-              </label>
-              <div className="flex gap-2">
                 <input
-                  type="date"
-                  value={parityDate}
-                  onChange={(e) => setParityDate(e.target.value)}
+                  type="text"
+                  value={newGroupSub}
+                  onChange={(e) => setNewGroupSub(e.target.value)}
+                  placeholder="Описание (необязательно)"
                   className={inputClass}
                 />
-                <button
-                  type="button"
-                  onClick={() => setParityReferenceDate(parityDate)}
-                  className={btnSecondary}
-                >
-                  Ок
-                </button>
+              </div>
+              {groupErr && <p className="text-xs text-rose-600 dark:text-rose-400">{groupErr}</p>}
+              <button type="submit" className={btnSecondary}>
+                <Plus className="h-4 w-4" />
+                Добавить группу
+              </button>
+            </form>
+          )}
+
+          {canManage && (
+            <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Название семестра
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={semesterInput}
+                    onChange={(e) => setSemesterInput(e.target.value)}
+                    className={inputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void updateSemesterLabel(semesterInput)}
+                    className={btnSecondary}
+                  >
+                    Ок
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Понедельник первой (нечётной) недели
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    value={parityDate}
+                    onChange={(e) => setParityDate(e.target.value)}
+                    className={inputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void setParityReferenceDate(parityDate)}
+                    className={btnSecondary}
+                  >
+                    Ок
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </Card>
 
         {/* PWA & Backup */}
@@ -240,60 +340,39 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Приложение (PWA) и данные
+                Приложение (PWA) и копия данных
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Оффлайн-кеш расписания и экспорт JSON
+                Работает в Яндекс Браузере и на телефоне без внешних шрифтов
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
             <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
               {isPwaInstalled
                 ? 'Портал уже установлен как приложение'
                 : canInstallPwa
                   ? 'Можно установить прямо сейчас'
-                  : 'Откройте в Chrome/Safari для установки на экран Домой'}
+                  : 'В меню Яндекс / Chrome / Safari нажмите «На экран Домой» или «Установить»'}
             </span>
             {isPwaInstalled ? (
-              <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
             ) : (
-              <button type="button" onClick={promptInstallPwa} className={btnPrimary}>
+              <button type="button" onClick={() => void promptInstallPwa()} className={btnPrimary}>
                 <Download className="h-4 w-4" />
                 Установить
               </button>
             )}
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={exportData} className={btnSecondary}>
-              <Download className="h-4 w-4" />
-              Экспорт JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className={btnSecondary}
-            >
-              <Upload className="h-4 w-4" />
-              Импорт JSON
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="application/json"
-              onChange={handleImportFile}
-              className="hidden"
-            />
-            <button type="button" onClick={resetDemo} className={btnDanger}>
-              <RotateCcw className="h-4 w-4" />
-              Сбросить демо
-            </button>
-          </div>
+          <button type="button" onClick={exportData} className={btnSecondary}>
+            <Download className="h-4 w-4" />
+            Скачать резервную копию (JSON)
+          </button>
         </Card>
 
-        {/* Telegram Bot placeholder */}
+        {/* Telegram Bot template */}
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
@@ -301,10 +380,10 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Telegram-бот (заготовка)
+                Telegram-бот (настройки)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Сохраните параметры для будущего подключения уведомлений
+                Сохраняется в базе данных группы для будущего подключения уведомлений
               </p>
             </div>
           </div>
@@ -316,6 +395,7 @@ export function SettingsPage() {
               onChange={(e) => setTgBot(e.target.value)}
               placeholder="@group1091_bot"
               className={inputClass}
+              disabled={!canManage}
             />
             <input
               type="text"
@@ -323,6 +403,7 @@ export function SettingsPage() {
               onChange={(e) => setTgChat(e.target.value)}
               placeholder="Chat ID (например -100...)"
               className={inputClass}
+              disabled={!canManage}
             />
           </div>
 
@@ -332,6 +413,7 @@ export function SettingsPage() {
                 type="checkbox"
                 checked={tgRep}
                 onChange={(e) => setTgRep(e.target.checked)}
+                disabled={!canManage}
                 className="h-4 w-4 accent-indigo-600"
               />
               Уведомлять о заменах расписания
@@ -341,6 +423,7 @@ export function SettingsPage() {
                 type="checkbox"
                 checked={tgHw}
                 onChange={(e) => setTgHw(e.target.checked)}
+                disabled={!canManage}
                 className="h-4 w-4 accent-indigo-600"
               />
               Напоминать о дедлайнах домашки
@@ -350,35 +433,34 @@ export function SettingsPage() {
                 type="checkbox"
                 checked={tgPolls}
                 onChange={(e) => setTgPolls(e.target.checked)}
+                disabled={!canManage}
                 className="h-4 w-4 accent-indigo-600"
               />
               Отправлять новые опросы группы
             </label>
           </div>
 
-          <button
-            type="button"
-            onClick={() =>
-              updateTelegramConfig({
-                botUsername: tgBot.trim(),
-                chatId: tgChat.trim(),
-                notifyReplacements: tgRep,
-                notifyHomework: tgHw,
-                notifyPolls: tgPolls,
-              })
-            }
-            className={btnSecondary}
-          >
-            Сохранить шаблон
-          </button>
-          <p className="text-[11px] text-slate-400">
-            Токен бота нельзя хранить во фронтенде — для отправки сообщений позже добавьте
-            Supabase Edge Function с секретом <code className="font-mono">TELEGRAM_BOT_TOKEN</code>.
-          </p>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() =>
+                void updateTelegramConfig({
+                  botUsername: tgBot.trim(),
+                  chatId: tgChat.trim(),
+                  notifyReplacements: tgRep,
+                  notifyHomework: tgHw,
+                  notifyPolls: tgPolls,
+                })
+              }
+              className={btnSecondary}
+            >
+              Сохранить настройки
+            </button>
+          )}
         </Card>
       </div>
 
-      {/* Supabase connection guide */}
+      {/* Supabase Live Status */}
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -387,47 +469,26 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Подключение общей БД (Supabase)
+                Облачная база данных Supabase
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Готовая SQL-схема с политиками RLS уже лежит в{' '}
-                <code className="font-mono">supabase/schema.sql</code>
+              <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                {SUPABASE_URL} · eu-central-1
               </p>
             </div>
           </div>
-          <Badge
-            className={
-              SUPABASE_CONFIG_STATUS.configured
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-            }
-          >
-            {SUPABASE_CONFIG_STATUS.configured
-              ? 'Ключи заданы'
-              : 'Не подключено (локальный режим)'}
+          <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Подключено
           </Badge>
         </div>
 
-        <ol className="mt-4 list-inside list-decimal space-y-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          <li>Создайте бесплатный проект на supabase.com и откройте SQL Editor.</li>
-          <li>
-            Скопируйте и выполните файл <code className="font-mono">supabase/schema.sql</code> —
-            он создаст все таблицы, группу <code className="font-mono">24290907/1091</code> и
-            безопасные RLS-политики.
-          </li>
-          <li>
-            В GitHub Repository → Settings → Secrets and variables → Actions → Variables добавьте{' '}
-            <code className="font-mono">VITE_SUPABASE_URL</code> и{' '}
-            <code className="font-mono">VITE_SUPABASE_PUBLISHABLE_KEY</code> (публичный ключ,{' '}
-            <strong>не</strong> service_role).
-          </li>
-          <li>
-            После вашей регистрации назначьте себя старостой командой:{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono dark:bg-slate-800">
-              update public.profiles set role = &apos;starosta&apos; where email = &apos;...&apos;;
-            </code>
-          </li>
-        </ol>
+        <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+          Все шрифты (Inter, JetBrains Mono) встроены прямо в сборку сайта без обращений к Google
+          Fonts — интерфейс работает быстро в Яндекс Браузере и кешируется для оффлайн-просмотра.
+          Соединение с базой Supabase использует стандартный HTTPS (регион eu-central-1). Если у
+          кого-то из провайдеров РФ возникнут перебои с облачным доменом, можно в любой момент
+          перенести эту же схему БД на российский VPS (self-hosted Supabase).
+        </p>
       </Card>
     </div>
   );

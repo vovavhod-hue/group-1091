@@ -32,7 +32,7 @@ export function SchedulePage() {
   const {
     data,
     currentParity,
-    isStarosta,
+    canManage,
     addScheduleEntry,
     updateScheduleEntry,
     deleteScheduleEntry,
@@ -164,7 +164,7 @@ export function SchedulePage() {
               <Bell className="h-4 w-4 text-amber-500" />
               Звонки
             </button>
-            {isStarosta && (
+            {canManage && (
               <>
                 <button
                   type="button"
@@ -291,7 +291,7 @@ export function SchedulePage() {
               title="На этот день пар нет"
               description="Отличная возможность подтянуть лабораторные или передохнуть."
               action={
-                isStarosta ? (
+                canManage ? (
                   <button
                     type="button"
                     onClick={() => openAddModal(selectedDay)}
@@ -368,7 +368,7 @@ export function SchedulePage() {
                           </div>
                         </div>
 
-                        {isStarosta && (
+                        {canManage && (
                           <div className="flex items-center gap-1.5 self-end sm:self-center">
                             <button
                               type="button"

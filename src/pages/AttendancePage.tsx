@@ -18,7 +18,7 @@ export function AttendancePage() {
   const {
     data,
     currentUser,
-    isStarosta,
+    canManage,
     addAttendanceSession,
     cycleAttendanceStatus,
     deleteAttendanceSession,
@@ -82,7 +82,7 @@ export function AttendancePage() {
         title="Посещаемость"
         subtitle="Учёт присутствия и пропусков (1 пара = 2 академических часа)"
         actions={
-          isStarosta && (
+          canManage && (
             <button type="button" onClick={() => setModalOpen(true)} className={btnPrimary}>
               <CalendarPlus className="h-4 w-4" />
               Добавить пару
@@ -144,7 +144,7 @@ export function AttendancePage() {
         </div>
       </div>
 
-      {isStarosta && (
+      {canManage && (
         <div className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/35 dark:text-indigo-200">
           <Info className="h-4 w-4 shrink-0" />
           Нажмите на любую ячейку в таблице, чтобы переключить статус по кругу: П → Н → У → О.
@@ -182,7 +182,7 @@ export function AttendancePage() {
                         <div className="mt-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                           {sub?.shortName ?? '—'} · {ses.pairNumber}п
                         </div>
-                        {isStarosta && (
+                        {canManage && (
                           <button
                             type="button"
                             onClick={() => deleteAttendanceSession(ses.id)}
@@ -205,7 +205,7 @@ export function AttendancePage() {
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {data.students.map((stu) => {
-                  const isMe = currentUser?.studentId === stu.id;
+                  const isMe = currentUser?.id === stu.id;
                   let present = 0;
                   let missedHours = 0;
                   for (const ses of visibleSessions) {
@@ -241,12 +241,12 @@ export function AttendancePage() {
                           <td key={ses.id} className="px-2 py-2.5 text-center">
                             <button
                               type="button"
-                              disabled={!isStarosta}
+                              disabled={!canManage}
                               onClick={() => cycleAttendanceStatus(ses.id, stu.id)}
-                              title={`${meta.label}${isStarosta ? ' — нажмите для смены' : ''}`}
+                              title={`${meta.label}${canManage ? ' — нажмите для смены' : ''}`}
                               className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border font-mono text-xs font-bold transition ${
                                 meta.className
-                              } ${isStarosta ? 'cursor-pointer hover:scale-105 active:scale-95' : 'cursor-default'}`}
+                              } ${canManage ? 'cursor-pointer hover:scale-105 active:scale-95' : 'cursor-default'}`}
                             >
                               {meta.short}
                             </button>

@@ -1,9 +1,7 @@
-import { GroupOption, BellSlot } from '../types';
+import { BellSlot, GroupOption, UserRole } from '../types';
 
 /**
- * Список доступных групп для регистрации.
- * Чтобы добавить новые группы — просто допишите объект в массив ниже
- * (или добавьте запись в таблицу `public.groups` при подключении Supabase).
+ * Резервный список групп (актуальный список всегда загружается из таблицы `public.groups` в Supabase).
  */
 export const AVAILABLE_GROUPS: GroupOption[] = [
   {
@@ -14,6 +12,40 @@ export const AVAILABLE_GROUPS: GroupOption[] = [
 ];
 
 export const DEFAULT_GROUP_ID = AVAILABLE_GROUPS[0].id;
+
+export const ROLE_META: Record<
+  UserRole,
+  { label: string; badgeClass: string; description: string }
+> = {
+  admin: {
+    label: 'Администратор',
+    badgeClass:
+      'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
+    description: 'Полный доступ + выдача ролей и создание групп',
+  },
+  starosta: {
+    label: 'Староста',
+    badgeClass:
+      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300',
+    description: 'Управление расписанием, оценками, явкой, ДЗ и очередями',
+  },
+  deputy: {
+    label: 'Зам. старосты',
+    badgeClass:
+      'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300',
+    description: 'Помощник старосты: те же права управления журналом и ДЗ',
+  },
+  student: {
+    label: 'Студент',
+    badgeClass:
+      'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    description: 'Просмотр расписания и журнала, ДЗ, очередь, материалы, опросы',
+  },
+};
+
+export function canManageRole(role?: UserRole | null): boolean {
+  return role === 'admin' || role === 'starosta' || role === 'deputy';
+}
 
 export const DEFAULT_BELL_SLOTS: BellSlot[] = [
   { number: 1, start: '08:30', end: '10:00', breakAfterMin: 15 },
@@ -159,13 +191,3 @@ export const CONTROL_TYPE_LABELS = {
   diff_credit: 'Диф. зачёт',
   credit: 'Зачёт',
 } as const;
-
-export const AVATAR_PALETTE = [
-  'bg-indigo-600',
-  'bg-violet-600',
-  'bg-sky-600',
-  'bg-emerald-600',
-  'bg-amber-600',
-  'bg-rose-600',
-  'bg-teal-600',
-];

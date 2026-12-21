@@ -31,7 +31,7 @@ export function UsefulPage() {
   const {
     data,
     currentUser,
-    isStarosta,
+    canManage,
     createPoll,
     votePoll,
     togglePollClosed,
@@ -100,7 +100,7 @@ export function UsefulPage() {
                 Создать опрос
               </button>
             )}
-            {tab === 'announcements' && isStarosta && (
+            {tab === 'announcements' && canManage && (
               <button type="button" onClick={() => setAnnModalOpen(true)} className={btnPrimary}>
                 <Plus className="h-4 w-4" />
                 Объявление
@@ -157,7 +157,9 @@ export function UsefulPage() {
                       </p>
                     )}
                   </div>
-                  {(isStarosta || poll.createdBy === currentUser?.name) && (
+                  {(canManage ||
+                    poll.createdById === currentUser?.id ||
+                    poll.createdBy === currentUser?.name) && (
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
@@ -283,7 +285,7 @@ export function UsefulPage() {
                     </p>
                   </div>
                 </div>
-                {isStarosta && (
+                {canManage && (
                   <button
                     type="button"
                     onClick={() => deleteAnnouncement(ann.id)}

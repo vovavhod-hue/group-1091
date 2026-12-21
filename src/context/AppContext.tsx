@@ -1,25 +1,24 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AVAILABLE_GROUPS, AVATAR_PALETTE, DEFAULT_GROUP_ID } from '../config/groups';
-import { getWeekParity, simpleLocalHash, uid } from '../lib/utils';
+import { AVAILABLE_GROUPS, canManageRole, DEFAULT_BELL_SLOTS, DEFAULT_GROUP_ID } from '../config/groups';
+import { supabase, translateAuthError } from '../lib/supabase';
+import { getWeekParity } from '../lib/utils';
 import {
   exportStoreAsJson,
-  loadGroupData,
-  loadSessionUserId,
+  loadOfflineSnapshot,
   loadThemePreference,
-  loadUsers,
-  resetGroupData,
-  saveGroupData,
-  saveSessionUserId,
+  saveOfflineSnapshot,
   saveThemePreference,
-  saveUsers,
 } from '../services/storage';
 import {
   Announcement,
   AttendanceStatus,
   GradeEntry,
   GroupDataStore,
+  GroupOption,
   HomeworkItem,
-  LabQueueEntry,
+  LessonParity,
+  LessonType,
+  MaterialCategory,
   MaterialItem,
   PollItem,
   RouteId,
@@ -48,6 +47,43 @@ function parseHashRoute(): RouteId {
   return VALID_ROUTES.includes(raw) ? raw : 'dashboard';
 }
 
+function emptyGroupData(groupId = DEFAULT_GROUP_ID): GroupDataStore {
+  return {
+    groupId,
+    semesterLabel: 'Осень 2026 · 2 курс',
+    parityReferenceDate: '2026-09-07',
+    subjects: [],
+    students: [],
+    bellSlots: DEFAULT_BELL_SLOTS,
+    schedule: [],
+    announcements: [],
+    grades: [],
+    attendanceSessions: [],
+    attendanceRecords: {},
+    homework: [],
+    homeworkDoneIds: [],
+    labTopics: [],
+    labQueue: [],
+    materials: [],
+    polls: [],
+    teachers: [],
+    buildings: [],
+    telegramConfig: {
+      botUsername: '',
+      chatId: '',
+      notifyReplacements: true,
+      notifyHomework: true,
+      notifyPolls: false,
+    },
+  };
+}
+
+function makeShortName(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]} ${parts[1][0]}.`;
+  return fullName.trim();
+}
+
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -60,72 +96,84 @@ interface RegisterInput {
   groupId: string;
 }
 
+interface AuthResult {
+  ok: boolean;
+  error?: string;
+  info?: string;
+}
+
 interface AppContextValue {
   route: RouteId;
   navigate: (route: RouteId) => void;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
+  authLoading: boolean;
+  dataLoading: boolean;
+  isOfflineFallback: boolean;
   currentUser: UserProfile | null;
-  users: UserProfile[];
+  groups: GroupOption[];
   data: GroupDataStore;
   currentParity: WeekParity;
-  isStarosta: boolean;
+  isAdmin: boolean;
+  canManage: boolean;
   toasts: ToastMessage[];
   dismissToast: (id: string) => void;
   notify: (text: string, type?: ToastMessage['type']) => void;
+  refreshData: () => Promise<void>;
   // PWA
   canInstallPwa: boolean;
   isPwaInstalled: boolean;
   promptInstallPwa: () => Promise<void>;
   // Auth
-  login: (email: string, password: string) => { ok: boolean; error?: string };
-  loginAsDemo: (role: UserRole) => void;
-  register: (input: RegisterInput) => { ok: boolean; error?: string };
-  logout: () => void;
-  switchDemoRole: (role: UserRole) => void;
-  updateProfileName: (name: string) => void;
+  login: (email: string, password: string) => Promise<AuthResult>;
+  register: (input: RegisterInput) => Promise<AuthResult>;
+  logout: () => Promise<void>;
+  updateProfileName: (name: string) => Promise<void>;
+  // Admin actions
+  updateMemberRole: (userId: string, role: UserRole) => Promise<void>;
+  addGroup: (id: string, subtitle?: string) => Promise<AuthResult>;
   // Schedule
-  addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => void;
-  updateScheduleEntry: (entry: ScheduleEntry) => void;
-  deleteScheduleEntry: (id: string) => void;
-  setParityReferenceDate: (mondayISO: string) => void;
+  addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => Promise<void>;
+  updateScheduleEntry: (entry: ScheduleEntry) => Promise<void>;
+  deleteScheduleEntry: (id: string) => Promise<void>;
+  setParityReferenceDate: (mondayISO: string) => Promise<void>;
   // Announcements
-  addAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => void;
-  deleteAnnouncement: (id: string) => void;
+  addAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => Promise<void>;
+  deleteAnnouncement: (id: string) => Promise<void>;
   // Grades
-  addGrade: (grade: Omit<GradeEntry, 'id'>) => void;
-  deleteGrade: (id: string) => void;
-  // Students
-  addStudent: (fullName: string, subgroup: 1 | 2) => void;
+  addGrade: (grade: Omit<GradeEntry, 'id'>) => Promise<void>;
+  deleteGrade: (id: string) => Promise<void>;
   // Attendance
-  addAttendanceSession: (date: string, pairNumber: number, subjectId: string, topic?: string) => void;
-  cycleAttendanceStatus: (sessionId: string, studentId: string) => void;
-  setAttendanceStatus: (sessionId: string, studentId: string, status: AttendanceStatus) => void;
-  deleteAttendanceSession: (sessionId: string) => void;
+  addAttendanceSession: (
+    date: string,
+    pairNumber: number,
+    subjectId: string,
+    topic?: string
+  ) => Promise<void>;
+  cycleAttendanceStatus: (sessionId: string, studentId: string) => Promise<void>;
+  deleteAttendanceSession: (sessionId: string) => Promise<void>;
   // Homework
-  addHomework: (item: Omit<HomeworkItem, 'id' | 'createdAt' | 'createdBy'>) => void;
-  deleteHomework: (id: string) => void;
-  toggleHomeworkDone: (homeworkId: string) => void;
+  addHomework: (item: Omit<HomeworkItem, 'id' | 'createdAt' | 'createdBy'>) => Promise<void>;
+  deleteHomework: (id: string) => Promise<void>;
+  toggleHomeworkDone: (homeworkId: string) => Promise<void>;
   // Lab queue
-  addLabTopic: (subjectId: string, title: string, dueNote?: string) => void;
-  joinLabQueue: (topicId: string, comment?: string) => void;
-  leaveLabQueue: (entryId: string) => void;
-  callNextInQueue: (topicId: string) => void;
-  markQueueEntryDone: (entryId: string) => void;
+  addLabTopic: (subjectId: string, title: string, dueNote?: string) => Promise<void>;
+  joinLabQueue: (topicId: string, comment?: string) => Promise<void>;
+  leaveLabQueue: (entryId: string) => Promise<void>;
+  callNextInQueue: (topicId: string) => Promise<void>;
+  markQueueEntryDone: (entryId: string) => Promise<void>;
   // Materials
-  addMaterial: (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy'>) => void;
-  deleteMaterial: (id: string) => void;
+  addMaterial: (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy' | 'addedById'>) => Promise<void>;
+  deleteMaterial: (id: string) => Promise<void>;
   // Polls
-  createPoll: (question: string, options: string[], description?: string) => void;
-  votePoll: (pollId: string, optionId: string) => void;
-  togglePollClosed: (pollId: string) => void;
-  deletePoll: (pollId: string) => void;
+  createPoll: (question: string, options: string[], description?: string) => Promise<void>;
+  votePoll: (pollId: string, optionId: string) => Promise<void>;
+  togglePollClosed: (pollId: string) => Promise<void>;
+  deletePoll: (pollId: string) => Promise<void>;
   // Settings / Backup
-  updateSemesterLabel: (label: string) => void;
-  updateTelegramConfig: (cfg: GroupDataStore['telegramConfig']) => void;
+  updateSemesterLabel: (label: string) => Promise<void>;
+  updateTelegramConfig: (cfg: GroupDataStore['telegramConfig']) => Promise<void>;
   exportData: () => void;
-  importDataJson: (raw: string) => { ok: boolean; error?: string };
-  resetDemo: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -133,40 +181,29 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [route, setRoute] = useState<RouteId>(() => parseHashRoute());
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadThemePreference());
-  const [users, setUsers] = useState<UserProfile[]>(() => loadUsers());
-  const [sessionUserId, setSessionUserId] = useState<string | null>(() => loadSessionUserId());
-  const [data, setData] = useState<GroupDataStore>(() => loadGroupData(DEFAULT_GROUP_ID));
+  const [authLoading, setAuthLoading] = useState(true);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [isOfflineFallback, setIsOfflineFallback] = useState(false);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const [groups, setGroups] = useState<GroupOption[]>(AVAILABLE_GROUPS);
+  const [data, setData] = useState<GroupDataStore>(() => emptyGroupData(DEFAULT_GROUP_ID));
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isPwaInstalled, setIsPwaInstalled] = useState(false);
 
-  const currentUser = useMemo(
-    () => users.find((u) => u.id === sessionUserId) ?? null,
-    [users, sessionUserId]
-  );
+  const isAdmin = currentUser?.role === 'admin';
+  const canManage = canManageRole(currentUser?.role);
 
   const currentParity = useMemo(
     () => getWeekParity(new Date(), data.parityReferenceDate),
     [data.parityReferenceDate]
   );
 
-  const isStarosta = currentUser?.role === 'starosta';
-
-  // Sync theme class on <html>
+  // Sync theme
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     saveThemePreference(theme);
   }, [theme]);
-
-  // Persist users
-  useEffect(() => {
-    saveUsers(users);
-  }, [users]);
-
-  // Persist data
-  useEffect(() => {
-    saveGroupData(data);
-  }, [data]);
 
   // Hash routing sync
   useEffect(() => {
@@ -190,7 +227,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setIsPwaInstalled(true);
       setDeferredPrompt(null);
     };
-
     window.addEventListener('beforeinstallprompt', handlePrompt);
     window.addEventListener('appinstalled', handleInstalled);
     return () => {
@@ -204,11 +240,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const notify = useCallback((text: string, type: ToastMessage['type'] = 'success') => {
-    const id = uid('toast');
+    const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev.slice(-2), { id, type, text }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3400);
+    }, 3600);
   }, []);
 
   const navigate = useCallback((next: RouteId) => {
@@ -234,323 +270,749 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDeferredPrompt(null);
   }, [deferredPrompt, notify]);
 
-  // Helper to update group data cleanly
-  const updateData = useCallback((updater: (prev: GroupDataStore) => GroupDataStore) => {
-    setData((prev) => updater(prev));
+  // Load public groups list (for registration dropdown & settings)
+  const fetchGroups = useCallback(async () => {
+    const { data: rows, error } = await supabase
+      .from('groups')
+      .select('id, name, subtitle')
+      .order('id');
+    if (!error && rows && rows.length > 0) {
+      setGroups(
+        rows.map((r) => ({
+          id: r.id,
+          name: r.name,
+          subtitle: r.subtitle ?? undefined,
+        }))
+      );
+    }
   }, []);
 
-  // Auth actions
-  const login = useCallback(
-    (email: string, password: string) => {
-      const normalized = email.trim().toLowerCase();
-      const found = users.find((u) => u.email.toLowerCase() === normalized);
-      if (!found) {
-        return { ok: false, error: 'Аккаунт с такой почтой не найден. Зарегистрируйтесь или войдите в демо-режим.' };
+  // Load all data for signed-in user's group from Supabase
+  const loadGroupFromSupabase = useCallback(async (userId: string) => {
+    setDataLoading(true);
+    try {
+      const { data: profileRow, error: profileErr } = await supabase
+        .from('profiles')
+        .select('id, full_name, email, group_id, role, subgroup, avatar_color, created_at')
+        .eq('id', userId)
+        .single();
+
+      if (profileErr || !profileRow) {
+        throw profileErr ?? new Error('Профиль не найден');
       }
-      if (found.passwordHash && found.passwordHash !== simpleLocalHash(password)) {
-        return { ok: false, error: 'Неверный пароль. Для демо-аккаунтов пароль: demo1091' };
+
+      const profile: UserProfile = {
+        id: profileRow.id,
+        name: profileRow.full_name,
+        email: profileRow.email,
+        groupId: profileRow.group_id,
+        role: profileRow.role as UserRole,
+        subgroup: (profileRow.subgroup === 2 ? 2 : 1) as 1 | 2,
+        avatarColor: profileRow.avatar_color || 'bg-indigo-600',
+        createdAt: profileRow.created_at,
+      };
+      setCurrentUser(profile);
+
+      const gId = profile.groupId;
+
+      const [
+        groupMetaRes,
+        profilesRes,
+        subjectsRes,
+        bellsRes,
+        scheduleRes,
+        announcementsRes,
+        gradesRes,
+        attSessionsRes,
+        attRecordsRes,
+        homeworkRes,
+        hwDoneRes,
+        labTopicsRes,
+        labQueueRes,
+        materialsRes,
+        pollsRes,
+        pollOptionsRes,
+        pollVotesRes,
+        teachersRes,
+        buildingsRes,
+      ] = await Promise.all([
+        supabase.from('groups').select('*').eq('id', gId).single(),
+        supabase.from('profiles').select('id, full_name, email, role, subgroup, avatar_color').eq('group_id', gId).order('full_name'),
+        supabase.from('subjects').select('*').eq('group_id', gId).order('name'),
+        supabase.from('bell_slots').select('*').eq('group_id', gId).order('pair_number'),
+        supabase.from('schedule_entries').select('*').eq('group_id', gId).order('day_of_week').order('pair_number'),
+        supabase.from('announcements').select('*').eq('group_id', gId).order('created_at', { ascending: false }),
+        supabase.from('grades').select('*').eq('group_id', gId).order('grade_date'),
+        supabase.from('attendance_sessions').select('*').eq('group_id', gId).order('session_date'),
+        supabase.from('attendance_records').select('session_id, student_id, status').eq('group_id', gId),
+        supabase.from('homework').select('*').eq('group_id', gId).order('due_date'),
+        supabase.from('homework_completions').select('homework_id').eq('user_id', userId),
+        supabase.from('lab_topics').select('*').eq('group_id', gId),
+        supabase.from('lab_queue_entries').select('*').eq('group_id', gId).order('joined_at'),
+        supabase.from('materials').select('*').eq('group_id', gId).order('created_at', { ascending: false }),
+        supabase.from('polls').select('*').eq('group_id', gId).order('created_at', { ascending: false }),
+        supabase.from('poll_options').select('id, poll_id, text'),
+        supabase.from('poll_votes').select('poll_id, option_id, user_id'),
+        supabase.from('teachers').select('*').eq('group_id', gId).order('name'),
+        supabase.from('buildings').select('*').eq('group_id', gId).order('building'),
+      ]);
+
+      const groupMeta = groupMetaRes.data;
+      const students: StudentRecord[] = (profilesRes.data ?? []).map((p) => ({
+        id: p.id,
+        fullName: p.full_name,
+        shortName: makeShortName(p.full_name),
+        email: p.email,
+        role: p.role as UserRole,
+        subgroup: (p.subgroup === 2 ? 2 : 1) as 1 | 2,
+        avatarColor: p.avatar_color,
+      }));
+
+      const attendanceRecords: Record<string, AttendanceStatus> = {};
+      for (const r of attRecordsRes.data ?? []) {
+        attendanceRecords[`${r.session_id}::${r.student_id}`] = r.status as AttendanceStatus;
       }
-      setSessionUserId(found.id);
-      saveSessionUserId(found.id);
-      setData(loadGroupData(found.groupId));
-      notify(`С возвращением, ${found.name}!`);
-      return { ok: true };
+
+      const votesByOption = new Map<string, string[]>();
+      for (const v of pollVotesRes.data ?? []) {
+        const list = votesByOption.get(v.option_id) ?? [];
+        list.push(v.user_id);
+        votesByOption.set(v.option_id, list);
+      }
+
+      const polls: PollItem[] = (pollsRes.data ?? []).map((p) => ({
+        id: p.id,
+        question: p.question,
+        description: p.description ?? undefined,
+        createdAt: String(p.created_at).slice(0, 10),
+        createdBy: p.created_by_name,
+        createdById: p.created_by ?? undefined,
+        closed: Boolean(p.closed),
+        options: (pollOptionsRes.data ?? [])
+          .filter((o) => o.poll_id === p.id)
+          .map((o) => ({
+            id: o.id,
+            text: o.text,
+            voterIds: votesByOption.get(o.id) ?? [],
+          })),
+      }));
+
+      const nextData: GroupDataStore = {
+        groupId: gId,
+        semesterLabel: groupMeta?.semester_label ?? 'Осень 2026 · 2 курс',
+        parityReferenceDate: groupMeta?.parity_reference_date ?? '2026-09-07',
+        subjects: (subjectsRes.data ?? []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          shortName: s.short_name,
+          teacher: s.teacher,
+          color: s.color,
+          controlType: s.control_type,
+          hoursTotal: s.hours_total,
+        })),
+        students,
+        bellSlots:
+          bellsRes.data && bellsRes.data.length > 0
+            ? bellsRes.data.map((b) => ({
+                number: b.pair_number,
+                start: b.start_time,
+                end: b.end_time,
+                breakAfterMin: b.break_after_min,
+              }))
+            : DEFAULT_BELL_SLOTS,
+        schedule: (scheduleRes.data ?? []).map((e) => ({
+          id: e.id,
+          dayOfWeek: e.day_of_week,
+          pairNumber: e.pair_number,
+          subjectId: e.subject_id,
+          type: e.lesson_type as LessonType,
+          room: e.room,
+          building: e.building,
+          teacher: e.teacher,
+          parity: e.parity as LessonParity,
+          subgroup: e.subgroup as 1 | 2 | null | undefined,
+          note: e.note ?? undefined,
+        })),
+        announcements: (announcementsRes.data ?? []).map((a) => ({
+          id: a.id,
+          title: a.title,
+          body: a.body,
+          kind: a.kind,
+          pinned: Boolean(a.pinned),
+          dateTag: a.date_tag ?? undefined,
+          authorName: a.author_name,
+          createdAt: a.created_at,
+        })),
+        grades: (gradesRes.data ?? []).map((g) => ({
+          id: g.id,
+          studentId: g.student_id,
+          subjectId: g.subject_id,
+          value: g.value as 2 | 3 | 4 | 5,
+          label: g.label,
+          date: g.grade_date,
+          weight: Number(g.weight ?? 1),
+        })),
+        attendanceSessions: (attSessionsRes.data ?? []).map((s) => ({
+          id: s.id,
+          date: s.session_date,
+          pairNumber: s.pair_number,
+          subjectId: s.subject_id,
+          topic: s.topic ?? undefined,
+        })),
+        attendanceRecords,
+        homework: (homeworkRes.data ?? []).map((h) => ({
+          id: h.id,
+          subjectId: h.subject_id,
+          title: h.title,
+          description: h.description ?? '',
+          dueDate: h.due_date,
+          priority: h.priority,
+          link: h.link ?? undefined,
+          linkLabel: h.link_label ?? undefined,
+          createdBy: h.created_by_name,
+          createdAt: String(h.created_at).slice(0, 10),
+        })),
+        homeworkDoneIds: (hwDoneRes.data ?? []).map((x) => x.homework_id),
+        labTopics: (labTopicsRes.data ?? []).map((t) => ({
+          id: t.id,
+          subjectId: t.subject_id,
+          title: t.title,
+          dueNote: t.due_note ?? undefined,
+        })),
+        labQueue: (labQueueRes.data ?? []).map((q) => ({
+          id: q.id,
+          topicId: q.topic_id,
+          studentId: q.student_id,
+          studentName: q.student_name,
+          joinedAt: q.joined_at,
+          status: q.status,
+          comment: q.comment ?? undefined,
+        })),
+        materials: (materialsRes.data ?? []).map((m) => ({
+          id: m.id,
+          subjectId: m.subject_id,
+          title: m.title,
+          category: m.category as MaterialCategory,
+          description: m.description ?? '',
+          url: m.url,
+          formatLabel: m.format_label,
+          addedBy: m.added_by_name,
+          addedById: m.added_by ?? undefined,
+          addedAt: String(m.created_at).slice(0, 10),
+        })),
+        polls,
+        teachers: (teachersRes.data ?? []).map((t) => ({
+          id: t.id,
+          name: t.name,
+          role: t.role,
+          subjects: t.subjects ?? [],
+          email: t.email ?? undefined,
+          telegram: t.telegram ?? undefined,
+          office: t.office,
+          consultation: t.consultation ?? undefined,
+        })),
+        buildings: (buildingsRes.data ?? []).map((b) => ({
+          id: b.id,
+          building: b.building,
+          address: b.address,
+          rooms: b.rooms,
+          note: b.note ?? '',
+        })),
+        telegramConfig: {
+          botUsername: groupMeta?.telegram_config?.botUsername ?? '',
+          chatId: groupMeta?.telegram_config?.chatId ?? '',
+          notifyReplacements: groupMeta?.telegram_config?.notifyReplacements ?? true,
+          notifyHomework: groupMeta?.telegram_config?.notifyHomework ?? true,
+          notifyPolls: groupMeta?.telegram_config?.notifyPolls ?? false,
+        },
+      };
+
+      setData(nextData);
+      setIsOfflineFallback(false);
+      saveOfflineSnapshot(nextData);
+    } catch {
+      const cached = loadOfflineSnapshot(DEFAULT_GROUP_ID);
+      if (cached) {
+        setData(cached);
+        setIsOfflineFallback(true);
+      }
+      notify('Нет связи с Supabase — показана последняя сохранённая копия', 'info');
+    } finally {
+      setDataLoading(false);
+    }
+  }, [notify]);
+
+  const refreshData = useCallback(async () => {
+    await fetchGroups();
+    if (currentUser) {
+      await loadGroupFromSupabase(currentUser.id);
+    }
+  }, [fetchGroups, loadGroupFromSupabase, currentUser]);
+
+  // Init session & subscribe to auth state changes
+  useEffect(() => {
+    let mounted = true;
+    fetchGroups();
+
+    supabase.auth.getSession().then(async ({ data: sessionRes }) => {
+      if (!mounted) return;
+      const user = sessionRes.session?.user;
+      if (user) {
+        await loadGroupFromSupabase(user.id);
+      } else {
+        setCurrentUser(null);
+      }
+      setAuthLoading(false);
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      if (event === 'SIGNED_OUT' || !session?.user) {
+        setCurrentUser(null);
+        setData(emptyGroupData(DEFAULT_GROUP_ID));
+        return;
+      }
+      if (event === 'SIGNED_IN') {
+        void loadGroupFromSupabase(session.user.id);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, [fetchGroups, loadGroupFromSupabase]);
+
+  // Helper to show error from Supabase cleanly
+  const handleDbError = useCallback(
+    (err: { message?: string } | null | undefined, fallback = 'Не удалось сохранить изменения') => {
+      if (!err) return;
+      notify(err.message ? translateAuthError(err.message) : fallback, 'error');
     },
-    [users, notify]
+    [notify]
   );
 
-  const loginAsDemo = useCallback(
-    (role: UserRole) => {
-      const targetId = role === 'starosta' ? 'user_starosta_demo' : 'user_student_demo';
-      let target = users.find((u) => u.id === targetId);
-      if (!target) {
-        target = users.find((u) => u.role === role) ?? users[0];
+  // AUTH
+  const login = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      const { data: res, error } = await supabase.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
+      if (error) {
+        return { ok: false, error: translateAuthError(error.message) };
       }
-      if (!target) return;
-      setSessionUserId(target.id);
-      saveSessionUserId(target.id);
-      setData(loadGroupData(target.groupId));
-      notify(
-        role === 'starosta'
-          ? 'Вход выполнен: режим старосты (полное редактирование)'
-          : 'Вход выполнен: режим студента'
-      );
+      if (res.user) {
+        await loadGroupFromSupabase(res.user.id);
+        notify('Вы успешно вошли в портал');
+      }
+      return { ok: true };
     },
-    [users, notify]
+    [loadGroupFromSupabase, notify]
   );
 
   const register = useCallback(
-    ({ name, email, password, groupId }: RegisterInput) => {
+    async ({ name, email, password, groupId }: RegisterInput): Promise<AuthResult> => {
       const cleanName = name.trim();
       const cleanEmail = email.trim().toLowerCase();
 
       if (cleanName.length < 2) {
-        return { ok: false, error: 'Введите имя (минимум 2 символа).' };
+        return { ok: false, error: 'Введите имя и фамилию (минимум 2 символа).' };
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         return { ok: false, error: 'Введите корректную электронную почту.' };
       }
-      if (password.length < 4) {
-        return { ok: false, error: 'Пароль должен содержать минимум 4 символа.' };
+      if (password.length < 6) {
+        return { ok: false, error: 'Пароль должен содержать минимум 6 символов.' };
       }
-      if (!AVAILABLE_GROUPS.some((g) => g.id === groupId)) {
+      if (!groups.some((g) => g.id === groupId)) {
         return { ok: false, error: 'Выберите группу из списка.' };
       }
-      if (users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-        return { ok: false, error: 'Эта почта уже зарегистрирована.' };
+
+      const { data: res, error } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            full_name: cleanName,
+            group_id: groupId,
+          },
+        },
+      });
+
+      if (error) {
+        return { ok: false, error: translateAuthError(error.message) };
       }
 
-      const newStudentId = uid('stu');
-      const newUser: UserProfile = {
-        id: uid('user'),
-        name: cleanName,
-        email: cleanEmail,
-        groupId,
-        role: 'student',
-        studentId: newStudentId,
-        passwordHash: simpleLocalHash(password),
-        avatarColor: AVATAR_PALETTE[users.length % AVATAR_PALETTE.length],
-        createdAt: new Date().toISOString(),
+      if (res.session && res.user) {
+        await loadGroupFromSupabase(res.user.id);
+        notify(`Добро пожаловать в группу ${groupId}, ${cleanName}!`);
+        return { ok: true };
+      }
+
+      return {
+        ok: true,
+        info: 'Аккаунт создан! Подтвердите почту по ссылке из письма, после чего войдите во вкладке «Вход».',
       };
-
-      const nameParts = cleanName.split(/\s+/);
-      const shortName =
-        nameParts.length >= 2 ? `${nameParts[0]} ${nameParts[1][0]}.` : cleanName;
-
-      setUsers((prev) => [...prev, newUser]);
-      setData((prev) => {
-        const nextStore = prev.groupId === groupId ? prev : loadGroupData(groupId);
-        const newStudent: StudentRecord = {
-          id: newStudentId,
-          fullName: cleanName,
-          shortName,
-          email: cleanEmail,
-          role: 'student',
-          subgroup: 1,
-        };
-        return {
-          ...nextStore,
-          students: [...nextStore.students, newStudent],
-        };
-      });
-      setSessionUserId(newUser.id);
-      saveSessionUserId(newUser.id);
-      notify(`Добро пожаловать в группу ${groupId}, ${cleanName}!`);
-      return { ok: true };
     },
-    [users, notify]
+    [groups, loadGroupFromSupabase, notify]
   );
 
-  const logout = useCallback(() => {
-    setSessionUserId(null);
-    saveSessionUserId(null);
+  const logout = useCallback(async () => {
+    await supabase.auth.signOut();
+    setCurrentUser(null);
+    setData(emptyGroupData(DEFAULT_GROUP_ID));
     notify('Вы вышли из аккаунта', 'info');
   }, [notify]);
 
-  const switchDemoRole = useCallback(
-    (role: UserRole) => {
-      if (!currentUser) return;
-      setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, role } : u)));
-      notify(
-        role === 'starosta'
-          ? 'Локальная роль переключена: Староста'
-          : 'Локальная роль переключена: Студент',
-        'info'
-      );
-    },
-    [currentUser, notify]
-  );
-
   const updateProfileName = useCallback(
-    (name: string) => {
+    async (name: string) => {
       const trimmed = name.trim();
       if (!currentUser || trimmed.length < 2) return;
-      setUsers((prev) =>
-        prev.map((u) => (u.id === currentUser.id ? { ...u, name: trimmed } : u))
-      );
-      if (currentUser.studentId) {
-        const parts = trimmed.split(/\s+/);
-        const shortName = parts.length >= 2 ? `${parts[0]} ${parts[1][0]}.` : trimmed;
-        updateData((prev) => ({
-          ...prev,
-          students: prev.students.map((s) =>
-            s.id === currentUser.studentId ? { ...s, fullName: trimmed, shortName } : s
-          ),
-        }));
-      }
+      const { error } = await supabase
+        .from('profiles')
+        .update({ full_name: trimmed })
+        .eq('id', currentUser.id);
+      if (error) return handleDbError(error);
+      setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : prev));
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.id === currentUser.id ? { ...s, fullName: trimmed, shortName: makeShortName(trimmed) } : s
+        ),
+      }));
       notify('Имя обновлено');
     },
-    [currentUser, notify, updateData]
+    [currentUser, handleDbError, notify]
   );
 
-  // Schedule
-  const addScheduleEntry = useCallback(
-    (entry: Omit<ScheduleEntry, 'id'>) => {
-      updateData((prev) => ({
+  // ADMIN
+  const updateMemberRole = useCallback(
+    async (userId: string, role: UserRole) => {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      const adminCount = data.students.filter((s) => s.role === 'admin').length;
+      const target = data.students.find((s) => s.id === userId);
+      if (target?.role === 'admin' && role !== 'admin' && adminCount <= 1) {
+        notify('Нельзя снять роль у единственного администратора', 'error');
+        return;
+      }
+      const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
-        schedule: [...prev.schedule, { ...entry, id: uid('sch') }],
+        students: prev.students.map((s) => (s.id === userId ? { ...s, role } : s)),
+      }));
+      if (userId === currentUser.id) {
+        setCurrentUser((prev) => (prev ? { ...prev, role } : prev));
+      }
+      notify('Роль участника обновлена');
+    },
+    [currentUser, data.students, handleDbError, notify]
+  );
+
+  const addGroup = useCallback(
+    async (id: string, subtitle?: string): Promise<AuthResult> => {
+      const cleanId = id.trim();
+      if (!cleanId) return { ok: false, error: 'Введите номер группы.' };
+      const { error } = await supabase.from('groups').insert({
+        id: cleanId,
+        name: cleanId,
+        subtitle: subtitle?.trim() || null,
+      });
+      if (error) return { ok: false, error: translateAuthError(error.message) };
+      await fetchGroups();
+      notify(`Группа ${cleanId} добавлена в список регистрации`);
+      return { ok: true };
+    },
+    [fetchGroups, notify]
+  );
+
+  // SCHEDULE
+  const addScheduleEntry = useCallback(
+    async (entry: Omit<ScheduleEntry, 'id'>) => {
+      const { data: row, error } = await supabase
+        .from('schedule_entries')
+        .insert({
+          group_id: data.groupId,
+          subject_id: entry.subjectId,
+          day_of_week: entry.dayOfWeek,
+          pair_number: entry.pairNumber,
+          lesson_type: entry.type,
+          room: entry.room,
+          building: entry.building,
+          teacher: entry.teacher,
+          parity: entry.parity,
+          subgroup: entry.subgroup ?? null,
+          note: entry.note ?? null,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
+        ...prev,
+        schedule: [
+          ...prev.schedule,
+          {
+            id: row.id,
+            dayOfWeek: row.day_of_week,
+            pairNumber: row.pair_number,
+            subjectId: row.subject_id,
+            type: row.lesson_type,
+            room: row.room,
+            building: row.building,
+            teacher: row.teacher,
+            parity: row.parity,
+            subgroup: row.subgroup,
+            note: row.note ?? undefined,
+          },
+        ],
       }));
       notify('Пара добавлена в расписание');
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
   const updateScheduleEntry = useCallback(
-    (entry: ScheduleEntry) => {
-      updateData((prev) => ({
+    async (entry: ScheduleEntry) => {
+      const { error } = await supabase
+        .from('schedule_entries')
+        .update({
+          subject_id: entry.subjectId,
+          day_of_week: entry.dayOfWeek,
+          pair_number: entry.pairNumber,
+          lesson_type: entry.type,
+          room: entry.room,
+          building: entry.building,
+          teacher: entry.teacher,
+          parity: entry.parity,
+          subgroup: entry.subgroup ?? null,
+          note: entry.note ?? null,
+        })
+        .eq('id', entry.id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         schedule: prev.schedule.map((e) => (e.id === entry.id ? entry : e)),
       }));
       notify('Пара обновлена');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
   const deleteScheduleEntry = useCallback(
-    (id: string) => {
-      updateData((prev) => ({
+    async (id: string) => {
+      const { error } = await supabase.from('schedule_entries').delete().eq('id', id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         schedule: prev.schedule.filter((e) => e.id !== id),
       }));
       notify('Пара удалена', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
   const setParityReferenceDate = useCallback(
-    (mondayISO: string) => {
-      updateData((prev) => ({ ...prev, parityReferenceDate: mondayISO }));
+    async (mondayISO: string) => {
+      const { error } = await supabase
+        .from('groups')
+        .update({ parity_reference_date: mondayISO })
+        .eq('id', data.groupId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({ ...prev, parityReferenceDate: mondayISO }));
       notify('Отсчёт чётности недель обновлён');
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
-  // Announcements
+  // ANNOUNCEMENTS
   const addAnnouncement = useCallback(
-    (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => {
-      updateData((prev) => ({
+    async (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => {
+      if (!currentUser) return;
+      const { data: row, error } = await supabase
+        .from('announcements')
+        .insert({
+          group_id: data.groupId,
+          title: ann.title,
+          body: ann.body,
+          kind: ann.kind,
+          pinned: Boolean(ann.pinned),
+          date_tag: ann.dateTag ?? null,
+          author_name: currentUser.name,
+          author_id: currentUser.id,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         announcements: [
           {
-            ...ann,
-            id: uid('ann'),
-            authorName: currentUser?.name ?? 'Староста',
-            createdAt: new Date().toISOString(),
+            id: row.id,
+            title: row.title,
+            body: row.body,
+            kind: row.kind,
+            pinned: Boolean(row.pinned),
+            dateTag: row.date_tag ?? undefined,
+            authorName: row.author_name,
+            createdAt: row.created_at,
           },
           ...prev.announcements,
         ],
       }));
       notify('Объявление опубликовано');
     },
-    [updateData, currentUser, notify]
+    [currentUser, data.groupId, handleDbError, notify]
   );
 
   const deleteAnnouncement = useCallback(
-    (id: string) => {
-      updateData((prev) => ({
+    async (id: string) => {
+      const { error } = await supabase.from('announcements').delete().eq('id', id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         announcements: prev.announcements.filter((a) => a.id !== id),
       }));
       notify('Объявление удалено', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Grades
+  // GRADES
   const addGrade = useCallback(
-    (grade: Omit<GradeEntry, 'id'>) => {
-      updateData((prev) => ({
+    async (grade: Omit<GradeEntry, 'id'>) => {
+      const { data: row, error } = await supabase
+        .from('grades')
+        .insert({
+          group_id: data.groupId,
+          student_id: grade.studentId,
+          subject_id: grade.subjectId,
+          value: grade.value,
+          label: grade.label,
+          grade_date: grade.date,
+          weight: grade.weight ?? 1,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
-        grades: [...prev.grades, { ...grade, id: uid('gr') }],
+        grades: [
+          ...prev.grades,
+          {
+            id: row.id,
+            studentId: row.student_id,
+            subjectId: row.subject_id,
+            value: row.value,
+            label: row.label,
+            date: row.grade_date,
+            weight: Number(row.weight ?? 1),
+          },
+        ],
       }));
       notify(`Оценка «${grade.value}» выставлена`);
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
   const deleteGrade = useCallback(
-    (id: string) => {
-      updateData((prev) => ({
+    async (id: string) => {
+      const { error } = await supabase.from('grades').delete().eq('id', id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         grades: prev.grades.filter((g) => g.id !== id),
       }));
       notify('Оценка удалена', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Students
-  const addStudent = useCallback(
-    (fullName: string, subgroup: 1 | 2) => {
-      const trimmed = fullName.trim();
-      if (trimmed.length < 2) return;
-      const parts = trimmed.split(/\s+/);
-      const shortName = parts.length >= 2 ? `${parts[0]} ${parts[1][0]}.` : trimmed;
-      updateData((prev) => ({
-        ...prev,
-        students: [
-          ...prev.students,
-          { id: uid('stu'), fullName: trimmed, shortName, role: 'student', subgroup },
-        ],
-      }));
-      notify('Студент добавлен в журнал');
-    },
-    [updateData, notify]
-  );
-
-  // Attendance
+  // ATTENDANCE
   const addAttendanceSession = useCallback(
-    (date: string, pairNumber: number, subjectId: string, topic?: string) => {
-      const newId = uid('att');
-      updateData((prev) => {
+    async (date: string, pairNumber: number, subjectId: string, topic?: string) => {
+      const { data: ses, error } = await supabase
+        .from('attendance_sessions')
+        .insert({
+          group_id: data.groupId,
+          session_date: date,
+          pair_number: pairNumber,
+          subject_id: subjectId,
+          topic: topic ?? null,
+        })
+        .select('*')
+        .single();
+      if (error || !ses) return handleDbError(error);
+
+      const defaultRows = data.students.map((s) => ({
+        session_id: ses.id,
+        student_id: s.id,
+        group_id: data.groupId,
+        status: 'P' as AttendanceStatus,
+      }));
+      if (defaultRows.length > 0) {
+        await supabase.from('attendance_records').upsert(defaultRows);
+      }
+
+      setData((prev) => {
         const nextRecords = { ...prev.attendanceRecords };
         for (const s of prev.students) {
-          nextRecords[`${newId}::${s.id}`] = 'P';
+          nextRecords[`${ses.id}::${s.id}`] = 'P';
         }
         return {
           ...prev,
           attendanceSessions: [
             ...prev.attendanceSessions,
-            { id: newId, date, pairNumber, subjectId, topic },
+            {
+              id: ses.id,
+              date: ses.session_date,
+              pairNumber: ses.pair_number,
+              subjectId: ses.subject_id,
+              topic: ses.topic ?? undefined,
+            },
           ],
           attendanceRecords: nextRecords,
         };
       });
-      notify('Пара добавлена в посещаемость (все отмечены «П»)');
+      notify('Пара добавлена в посещаемость');
     },
-    [updateData, notify]
+    [data.groupId, data.students, handleDbError, notify]
   );
 
   const cycleAttendanceStatus = useCallback(
-    (sessionId: string, studentId: string) => {
+    async (sessionId: string, studentId: string) => {
       const order: AttendanceStatus[] = ['P', 'N', 'U', 'O'];
       const key = `${sessionId}::${studentId}`;
-      updateData((prev) => {
-        const current = prev.attendanceRecords[key] ?? 'P';
-        const next = order[(order.indexOf(current) + 1) % order.length];
-        return {
-          ...prev,
-          attendanceRecords: { ...prev.attendanceRecords, [key]: next },
-        };
-      });
-    },
-    [updateData]
-  );
+      const current = data.attendanceRecords[key] ?? 'P';
+      const next = order[(order.indexOf(current) + 1) % order.length];
 
-  const setAttendanceStatus = useCallback(
-    (sessionId: string, studentId: string, status: AttendanceStatus) => {
-      const key = `${sessionId}::${studentId}`;
-      updateData((prev) => ({
+      setData((prev) => ({
         ...prev,
-        attendanceRecords: { ...prev.attendanceRecords, [key]: status },
+        attendanceRecords: { ...prev.attendanceRecords, [key]: next },
       }));
+
+      const { error } = await supabase.from('attendance_records').upsert({
+        session_id: sessionId,
+        student_id: studentId,
+        group_id: data.groupId,
+        status: next,
+      });
+      if (error) {
+        setData((prev) => ({
+          ...prev,
+          attendanceRecords: { ...prev.attendanceRecords, [key]: current },
+        }));
+        handleDbError(error);
+      }
     },
-    [updateData]
+    [data.attendanceRecords, data.groupId, handleDbError]
   );
 
   const deleteAttendanceSession = useCallback(
-    (sessionId: string) => {
-      updateData((prev) => {
+    async (sessionId: string) => {
+      const { error } = await supabase.from('attendance_sessions').delete().eq('id', sessionId);
+      if (error) return handleDbError(error);
+      setData((prev) => {
         const nextRecords = { ...prev.attendanceRecords };
         Object.keys(nextRecords).forEach((k) => {
           if (k.startsWith(`${sessionId}::`)) delete nextRecords[k];
@@ -563,252 +1025,410 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       notify('Занятие удалено из посещаемости', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Homework
+  // HOMEWORK
   const addHomework = useCallback(
-    (item: Omit<HomeworkItem, 'id' | 'createdAt' | 'createdBy'>) => {
-      updateData((prev) => ({
+    async (item: Omit<HomeworkItem, 'id' | 'createdAt' | 'createdBy'>) => {
+      if (!currentUser) return;
+      const { data: row, error } = await supabase
+        .from('homework')
+        .insert({
+          group_id: data.groupId,
+          subject_id: item.subjectId,
+          title: item.title,
+          description: item.description,
+          due_date: item.dueDate,
+          priority: item.priority,
+          link: item.link ?? null,
+          link_label: item.linkLabel ?? null,
+          created_by_name: currentUser.name,
+          created_by: currentUser.id,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         homework: [
           {
-            ...item,
-            id: uid('hw'),
-            createdBy: currentUser?.name ?? 'Староста',
-            createdAt: new Date().toISOString().slice(0, 10),
+            id: row.id,
+            subjectId: row.subject_id,
+            title: row.title,
+            description: row.description ?? '',
+            dueDate: row.due_date,
+            priority: row.priority,
+            link: row.link ?? undefined,
+            linkLabel: row.link_label ?? undefined,
+            createdBy: row.created_by_name,
+            createdAt: String(row.created_at).slice(0, 10),
           },
           ...prev.homework,
         ],
       }));
       notify('Задание добавлено');
     },
-    [updateData, currentUser, notify]
+    [currentUser, data.groupId, handleDbError, notify]
   );
 
   const deleteHomework = useCallback(
-    (id: string) => {
-      updateData((prev) => ({
+    async (id: string) => {
+      const { error } = await supabase.from('homework').delete().eq('id', id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         homework: prev.homework.filter((h) => h.id !== id),
       }));
       notify('Задание удалено', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
   const toggleHomeworkDone = useCallback(
-    (homeworkId: string) => {
+    async (homeworkId: string) => {
       if (!currentUser) return;
-      updateData((prev) => {
-        const existing = prev.homeworkDoneByUser[currentUser.id] ?? [];
-        const has = existing.includes(homeworkId);
-        const next = has ? existing.filter((id) => id !== homeworkId) : [...existing, homeworkId];
-        return {
-          ...prev,
-          homeworkDoneByUser: {
-            ...prev.homeworkDoneByUser,
-            [currentUser.id]: next,
-          },
-        };
-      });
+      const isDone = data.homeworkDoneIds.includes(homeworkId);
+      setData((prev) => ({
+        ...prev,
+        homeworkDoneIds: isDone
+          ? prev.homeworkDoneIds.filter((id) => id !== homeworkId)
+          : [...prev.homeworkDoneIds, homeworkId],
+      }));
+      const { error } = isDone
+        ? await supabase
+            .from('homework_completions')
+            .delete()
+            .eq('homework_id', homeworkId)
+            .eq('user_id', currentUser.id)
+        : await supabase.from('homework_completions').insert({
+            homework_id: homeworkId,
+            user_id: currentUser.id,
+          });
+      if (error) handleDbError(error);
     },
-    [updateData, currentUser]
+    [currentUser, data.homeworkDoneIds, handleDbError]
   );
 
-  // Lab Queue
+  // LAB QUEUE
   const addLabTopic = useCallback(
-    (subjectId: string, title: string, dueNote?: string) => {
-      updateData((prev) => ({
+    async (subjectId: string, title: string, dueNote?: string) => {
+      const { data: row, error } = await supabase
+        .from('lab_topics')
+        .insert({
+          group_id: data.groupId,
+          subject_id: subjectId,
+          title: title.trim(),
+          due_note: dueNote ?? null,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
-        labTopics: [...prev.labTopics, { id: uid('topic'), subjectId, title: title.trim(), dueNote }],
+        labTopics: [
+          ...prev.labTopics,
+          { id: row.id, subjectId: row.subject_id, title: row.title, dueNote: row.due_note ?? undefined },
+        ],
       }));
       notify('Очередь на лабораторную создана');
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
   const joinLabQueue = useCallback(
-    (topicId: string, comment?: string) => {
+    async (topicId: string, comment?: string) => {
       if (!currentUser) return;
-      const myStudentId = currentUser.studentId ?? currentUser.id;
       const already = data.labQueue.some(
-        (e) => e.topicId === topicId && e.studentId === myStudentId && e.status !== 'done'
+        (e) => e.topicId === topicId && e.studentId === currentUser.id && e.status !== 'done'
       );
       if (already) {
         notify('Вы уже стоите в этой очереди', 'info');
         return;
       }
-      const entry: LabQueueEntry = {
-        id: uid('lq'),
-        topicId,
-        studentId: myStudentId,
-        studentName: currentUser.name,
-        joinedAt: new Date().toISOString(),
-        status: 'waiting',
-        comment: comment?.trim() || undefined,
-      };
-      updateData((prev) => ({ ...prev, labQueue: [...prev.labQueue, entry] }));
+      const { data: row, error } = await supabase
+        .from('lab_queue_entries')
+        .insert({
+          group_id: data.groupId,
+          topic_id: topicId,
+          student_id: currentUser.id,
+          student_name: currentUser.name,
+          status: 'waiting',
+          comment: comment?.trim() || null,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
+        ...prev,
+        labQueue: [
+          ...prev.labQueue,
+          {
+            id: row.id,
+            topicId: row.topic_id,
+            studentId: row.student_id,
+            studentName: row.student_name,
+            joinedAt: row.joined_at,
+            status: row.status,
+            comment: row.comment ?? undefined,
+          },
+        ],
+      }));
       notify('Вы записались в очередь');
     },
-    [currentUser, data.labQueue, updateData, notify]
+    [currentUser, data.groupId, data.labQueue, handleDbError, notify]
   );
 
   const leaveLabQueue = useCallback(
-    (entryId: string) => {
-      updateData((prev) => ({
+    async (entryId: string) => {
+      const { error } = await supabase.from('lab_queue_entries').delete().eq('id', entryId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         labQueue: prev.labQueue.filter((e) => e.id !== entryId),
       }));
       notify('Запись из очереди удалена', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
   const callNextInQueue = useCallback(
-    (topicId: string) => {
-      updateData((prev) => {
-        const list = prev.labQueue.filter((e) => e.topicId === topicId);
-        const current = list.find((e) => e.status === 'current');
-        const nextWaiting = list.find((e) => e.status === 'waiting');
-        if (!current && !nextWaiting) return prev;
-        return {
-          ...prev,
-          labQueue: prev.labQueue.map((e) => {
-            if (current && e.id === current.id) return { ...e, status: 'done' };
-            if (nextWaiting && e.id === nextWaiting.id) return { ...e, status: 'current' };
-            return e;
-          }),
-        };
-      });
-      notify('Вызван следующий студент в очереди');
+    async (topicId: string) => {
+      const list = data.labQueue.filter((e) => e.topicId === topicId);
+      const current = list.find((e) => e.status === 'current');
+      const nextWaiting = list.find((e) => e.status === 'waiting');
+      if (!current && !nextWaiting) return;
+
+      if (current) {
+        await supabase.from('lab_queue_entries').update({ status: 'done' }).eq('id', current.id);
+      }
+      if (nextWaiting) {
+        await supabase
+          .from('lab_queue_entries')
+          .update({ status: 'current' })
+          .eq('id', nextWaiting.id);
+      }
+
+      setData((prev) => ({
+        ...prev,
+        labQueue: prev.labQueue.map((e) => {
+          if (current && e.id === current.id) return { ...e, status: 'done' };
+          if (nextWaiting && e.id === nextWaiting.id) return { ...e, status: 'current' };
+          return e;
+        }),
+      }));
+      notify('Вызван следующий студент');
     },
-    [updateData, notify]
+    [data.labQueue, notify]
   );
 
   const markQueueEntryDone = useCallback(
-    (entryId: string) => {
-      updateData((prev) => ({
+    async (entryId: string) => {
+      const { error } = await supabase
+        .from('lab_queue_entries')
+        .update({ status: 'done' })
+        .eq('id', entryId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         labQueue: prev.labQueue.map((e) => (e.id === entryId ? { ...e, status: 'done' } : e)),
       }));
       notify('Отмечено как сдано');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Materials
+  // MATERIALS
   const addMaterial = useCallback(
-    (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy'>) => {
-      updateData((prev) => ({
+    async (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy' | 'addedById'>) => {
+      if (!currentUser) return;
+      const { data: row, error } = await supabase
+        .from('materials')
+        .insert({
+          group_id: data.groupId,
+          subject_id: item.subjectId,
+          title: item.title,
+          category: item.category,
+          description: item.description,
+          url: item.url,
+          format_label: item.formatLabel,
+          added_by_name: currentUser.name,
+          added_by: currentUser.id,
+        })
+        .select('*')
+        .single();
+      if (error || !row) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         materials: [
           {
-            ...item,
-            id: uid('mat'),
-            addedBy: currentUser?.name ?? 'Студент',
-            addedAt: new Date().toISOString().slice(0, 10),
+            id: row.id,
+            subjectId: row.subject_id,
+            title: row.title,
+            category: row.category,
+            description: row.description ?? '',
+            url: row.url,
+            formatLabel: row.format_label,
+            addedBy: row.added_by_name,
+            addedById: row.added_by ?? undefined,
+            addedAt: String(row.created_at).slice(0, 10),
           },
           ...prev.materials,
         ],
       }));
       notify('Материал добавлен в базу');
     },
-    [updateData, currentUser, notify]
+    [currentUser, data.groupId, handleDbError, notify]
   );
 
   const deleteMaterial = useCallback(
-    (id: string) => {
-      updateData((prev) => ({
+    async (id: string) => {
+      const { error } = await supabase.from('materials').delete().eq('id', id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         materials: prev.materials.filter((m) => m.id !== id),
       }));
       notify('Материал удалён', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Polls
+  // POLLS
   const createPoll = useCallback(
-    (question: string, options: string[], description?: string) => {
+    async (question: string, options: string[], description?: string) => {
+      if (!currentUser) return;
       const cleanOpts = options.map((o) => o.trim()).filter(Boolean);
       if (question.trim().length < 3 || cleanOpts.length < 2) return;
-      const poll: PollItem = {
-        id: uid('poll'),
-        question: question.trim(),
-        description: description?.trim() || undefined,
-        createdAt: new Date().toISOString().slice(0, 10),
-        createdBy: currentUser?.name ?? 'Студент',
-        options: cleanOpts.map((text) => ({ id: uid('opt'), text, voterIds: [] })),
-      };
-      updateData((prev) => ({ ...prev, polls: [poll, ...prev.polls] }));
+
+      const { data: pollRow, error } = await supabase
+        .from('polls')
+        .insert({
+          group_id: data.groupId,
+          question: question.trim(),
+          description: description?.trim() || null,
+          created_by_name: currentUser.name,
+          created_by: currentUser.id,
+        })
+        .select('*')
+        .single();
+      if (error || !pollRow) return handleDbError(error);
+
+      const { data: optRows, error: optErr } = await supabase
+        .from('poll_options')
+        .insert(cleanOpts.map((text) => ({ poll_id: pollRow.id, text })))
+        .select('id, text');
+      if (optErr) return handleDbError(optErr);
+
+      setData((prev) => ({
+        ...prev,
+        polls: [
+          {
+            id: pollRow.id,
+            question: pollRow.question,
+            description: pollRow.description ?? undefined,
+            createdAt: String(pollRow.created_at).slice(0, 10),
+            createdBy: pollRow.created_by_name,
+            createdById: pollRow.created_by ?? undefined,
+            closed: false,
+            options: (optRows ?? []).map((o) => ({ id: o.id, text: o.text, voterIds: [] })),
+          },
+          ...prev.polls,
+        ],
+      }));
       notify('Опрос создан');
     },
-    [updateData, currentUser, notify]
+    [currentUser, data.groupId, handleDbError, notify]
   );
 
   const votePoll = useCallback(
-    (pollId: string, optionId: string) => {
+    async (pollId: string, optionId: string) => {
       if (!currentUser) return;
-      const voterId = currentUser.id;
-      updateData((prev) => ({
+      const { error } = await supabase.from('poll_votes').upsert({
+        poll_id: pollId,
+        option_id: optionId,
+        user_id: currentUser.id,
+      });
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         polls: prev.polls.map((poll) => {
           if (poll.id !== pollId || poll.closed) return poll;
           return {
             ...poll,
             options: poll.options.map((opt) => {
-              const filtered = opt.voterIds.filter((id) => id !== voterId);
-              if (opt.id === optionId) {
-                return { ...opt, voterIds: [...filtered, voterId] };
-              }
-              return { ...opt, voterIds: filtered };
+              const filtered = opt.voterIds.filter((id) => id !== currentUser.id);
+              return opt.id === optionId
+                ? { ...opt, voterIds: [...filtered, currentUser.id] }
+                : { ...opt, voterIds: filtered };
             }),
           };
         }),
       }));
       notify('Голос учтён');
     },
-    [updateData, currentUser, notify]
+    [currentUser, handleDbError, notify]
   );
 
   const togglePollClosed = useCallback(
-    (pollId: string) => {
-      updateData((prev) => ({
+    async (pollId: string) => {
+      const target = data.polls.find((p) => p.id === pollId);
+      if (!target) return;
+      const nextClosed = !target.closed;
+      const { error } = await supabase
+        .from('polls')
+        .update({ closed: nextClosed })
+        .eq('id', pollId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
-        polls: prev.polls.map((p) => (p.id === pollId ? { ...p, closed: !p.closed } : p)),
+        polls: prev.polls.map((p) => (p.id === pollId ? { ...p, closed: nextClosed } : p)),
       }));
       notify('Статус опроса обновлён', 'info');
     },
-    [updateData, notify]
+    [data.polls, handleDbError, notify]
   );
 
   const deletePoll = useCallback(
-    (pollId: string) => {
-      updateData((prev) => ({
+    async (pollId: string) => {
+      const { error } = await supabase.from('polls').delete().eq('id', pollId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
         ...prev,
         polls: prev.polls.filter((p) => p.id !== pollId),
       }));
       notify('Опрос удалён', 'info');
     },
-    [updateData, notify]
+    [handleDbError, notify]
   );
 
-  // Settings / backup
+  // SETTINGS
   const updateSemesterLabel = useCallback(
-    (semesterLabel: string) => {
-      updateData((prev) => ({ ...prev, semesterLabel: semesterLabel.trim() || prev.semesterLabel }));
+    async (semesterLabel: string) => {
+      const clean = semesterLabel.trim();
+      if (!clean) return;
+      const { error } = await supabase
+        .from('groups')
+        .update({ semester_label: clean })
+        .eq('id', data.groupId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({ ...prev, semesterLabel: clean }));
       notify('Название семестра сохранено');
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
   const updateTelegramConfig = useCallback(
-    (telegramConfig: GroupDataStore['telegramConfig']) => {
-      updateData((prev) => ({ ...prev, telegramConfig }));
-      notify('Настройки Telegram сохранены локально');
+    async (telegramConfig: GroupDataStore['telegramConfig']) => {
+      const { error } = await supabase
+        .from('groups')
+        .update({ telegram_config: telegramConfig })
+        .eq('id', data.groupId);
+      if (error) return handleDbError(error);
+      setData((prev) => ({ ...prev, telegramConfig }));
+      notify('Настройки Telegram сохранены');
     },
-    [updateData, notify]
+    [data.groupId, handleDbError, notify]
   );
 
   const exportData = useCallback(() => {
@@ -816,51 +1436,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     notify('Резервная копия JSON скачана');
   }, [data, notify]);
 
-  const importDataJson = useCallback(
-    (raw: string) => {
-      try {
-        const parsed = JSON.parse(raw) as GroupDataStore;
-        if (!parsed || !Array.isArray(parsed.subjects) || !Array.isArray(parsed.schedule)) {
-          return { ok: false, error: 'Неверный формат файла резервной копии.' };
-        }
-        setData({ ...parsed, isDemoData: false });
-        notify('Данные успешно импортированы');
-        return { ok: true };
-      } catch {
-        return { ok: false, error: 'Не удалось прочитать JSON-файл.' };
-      }
-    },
-    [notify]
-  );
-
-  const resetDemo = useCallback(() => {
-    const fresh = resetGroupData(data.groupId);
-    setData(fresh);
-    notify('Демо-данные восстановлены', 'info');
-  }, [data.groupId, notify]);
-
   const value: AppContextValue = {
     route,
     navigate,
     theme,
     toggleTheme,
+    authLoading,
+    dataLoading,
+    isOfflineFallback,
     currentUser,
-    users,
+    groups,
     data,
     currentParity,
-    isStarosta,
+    isAdmin,
+    canManage,
     toasts,
     dismissToast,
     notify,
+    refreshData,
     canInstallPwa: Boolean(deferredPrompt),
     isPwaInstalled,
     promptInstallPwa,
     login,
-    loginAsDemo,
     register,
     logout,
-    switchDemoRole,
     updateProfileName,
+    updateMemberRole,
+    addGroup,
     addScheduleEntry,
     updateScheduleEntry,
     deleteScheduleEntry,
@@ -869,10 +1471,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     deleteAnnouncement,
     addGrade,
     deleteGrade,
-    addStudent,
     addAttendanceSession,
     cycleAttendanceStatus,
-    setAttendanceStatus,
     deleteAttendanceSession,
     addHomework,
     deleteHomework,
@@ -891,8 +1491,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateSemesterLabel,
     updateTelegramConfig,
     exportData,
-    importDataJson,
-    resetDemo,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

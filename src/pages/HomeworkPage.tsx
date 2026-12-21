@@ -22,7 +22,7 @@ import {
 } from '../components/ui';
 
 export function HomeworkPage() {
-  const { data, currentUser, isStarosta, addHomework, deleteHomework, toggleHomeworkDone } =
+  const { data, canManage, addHomework, deleteHomework, toggleHomeworkDone } =
     useApp();
 
   const [subjectFilter, setSubjectFilter] = useState('all');
@@ -42,7 +42,7 @@ export function HomeworkPage() {
     [data.subjects]
   );
 
-  const doneIds = currentUser ? data.homeworkDoneByUser[currentUser.id] ?? [] : [];
+  const doneIds = data.homeworkDoneIds;
 
   const filtered = useMemo(
     () =>
@@ -109,7 +109,7 @@ export function HomeworkPage() {
         title="Домашка и дедлайны"
         subtitle={`Выполнено вами: ${completedCount} из ${data.homework.length} (${pct}%)`}
         actions={
-          isStarosta && (
+          canManage && (
             <button type="button" onClick={() => setModalOpen(true)} className={btnPrimary}>
               <Plus className="h-4 w-4" />
               Добавить ДЗ
@@ -263,7 +263,7 @@ export function HomeworkPage() {
                         <span>Добавил: {hw.createdBy}</span>
                       </div>
 
-                      {isStarosta && (
+                      {canManage && (
                         <button
                           type="button"
                           onClick={() => deleteHomework(hw.id)}

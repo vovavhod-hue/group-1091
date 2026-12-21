@@ -25,7 +25,7 @@ export function QueuePage() {
   const {
     data,
     currentUser,
-    isStarosta,
+    canManage,
     addLabTopic,
     joinLabQueue,
     leaveLabQueue,
@@ -57,7 +57,7 @@ export function QueuePage() {
   const waitingEntries = entries.filter((e) => e.status === 'waiting');
   const doneEntries = entries.filter((e) => e.status === 'done');
 
-  const myStudentId = currentUser?.studentId ?? currentUser?.id;
+  const myStudentId = currentUser?.id;
   const myActiveEntry = entries.find(
     (e) => e.studentId === myStudentId && e.status !== 'done'
   );
@@ -84,7 +84,7 @@ export function QueuePage() {
         title="Живая очередь на сдачу лаб"
         subtitle="Записывайтесь заранее, чтобы не спорить в чате, кто за кем защищается"
         actions={
-          isStarosta && (
+          canManage && (
             <button type="button" onClick={() => setTopicModalOpen(true)} className={btnPrimary}>
               <Plus className="h-4 w-4" />
               Новая очередь
@@ -151,7 +151,7 @@ export function QueuePage() {
                   Сейчас защищается: {currentEntry ? currentEntry.studentName : 'никто'}
                 </p>
               </div>
-              {isStarosta && (currentEntry || waitingEntries.length > 0) && (
+              {canManage && (currentEntry || waitingEntries.length > 0) && (
                 <button
                   type="button"
                   onClick={() => callNextInQueue(activeTopic.id)}
@@ -178,7 +178,7 @@ export function QueuePage() {
                     </p>
                   )}
                 </div>
-                {isStarosta && (
+                {canManage && (
                   <button
                     type="button"
                     onClick={() => markQueueEntryDone(currentEntry.id)}
@@ -237,7 +237,7 @@ export function QueuePage() {
                             minute: '2-digit',
                           })}
                         </span>
-                        {(isMine || isStarosta) && (
+                        {(isMine || canManage) && (
                           <button
                             type="button"
                             onClick={() => leaveLabQueue(entry.id)}

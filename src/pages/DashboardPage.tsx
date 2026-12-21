@@ -51,8 +51,8 @@ export function DashboardPage() {
     [data.schedule, data.bellSlots, currentParity]
   );
 
-  // My student stats (or first student fallback)
-  const myStudentId = currentUser?.studentId ?? data.students[0]?.id;
+  // My student stats
+  const myStudentId = currentUser?.id ?? data.students[0]?.id;
 
   const gradeStats = useMemo(() => {
     const myGrades = data.grades.filter((g) => g.studentId === myStudentId);
@@ -81,7 +81,7 @@ export function DashboardPage() {
     };
   }, [data.attendanceSessions, data.attendanceRecords, myStudentId]);
 
-  const doneIds = currentUser ? data.homeworkDoneByUser[currentUser.id] ?? [] : [];
+  const doneIds = data.homeworkDoneIds;
   const upcomingHomework = useMemo(
     () =>
       [...data.homework]

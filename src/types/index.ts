@@ -1,4 +1,4 @@
-export type UserRole = 'starosta' | 'student';
+export type UserRole = 'admin' | 'starosta' | 'deputy' | 'student';
 
 export type WeekParity = 'odd' | 'even';
 export type LessonParity = 'both' | WeekParity;
@@ -32,8 +32,7 @@ export interface UserProfile {
   email: string;
   groupId: string;
   role: UserRole;
-  studentId?: string;
-  passwordHash?: string; // Only used in local demo mode
+  subgroup: 1 | 2;
   avatarColor: string;
   createdAt: string;
 }
@@ -45,6 +44,7 @@ export interface StudentRecord {
   email?: string;
   role: UserRole;
   subgroup: 1 | 2;
+  avatarColor?: string;
 }
 
 export interface Subject {
@@ -52,22 +52,22 @@ export interface Subject {
   name: string;
   shortName: string;
   teacher: string;
-  color: string; // tailwind token key
+  color: string;
   controlType: 'exam' | 'diff_credit' | 'credit';
   hoursTotal: number;
 }
 
 export interface BellSlot {
   number: number;
-  start: string; // HH:MM
-  end: string;   // HH:MM
+  start: string;
+  end: string;
   breakAfterMin: number;
 }
 
 export interface ScheduleEntry {
   id: string;
   dayOfWeek: number; // 1 = Mon .. 6 = Sat
-  pairNumber: number; // 1..6
+  pairNumber: number;
   subjectId: string;
   type: LessonType;
   room: string;
@@ -86,7 +86,7 @@ export interface Announcement {
   createdAt: string;
   authorName: string;
   pinned?: boolean;
-  dateTag?: string; // YYYY-MM-DD
+  dateTag?: string;
 }
 
 export interface GradeEntry {
@@ -94,14 +94,14 @@ export interface GradeEntry {
   studentId: string;
   subjectId: string;
   value: 2 | 3 | 4 | 5;
-  label: string; // e.g. "ПР №1", "Контрольная", "Ответ"
-  date: string; // YYYY-MM-DD
-  weight?: number; // default 1
+  label: string;
+  date: string;
+  weight?: number;
 }
 
 export interface AttendanceSession {
   id: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   pairNumber: number;
   subjectId: string;
   topic?: string;
@@ -112,7 +112,7 @@ export interface HomeworkItem {
   subjectId: string;
   title: string;
   description: string;
-  dueDate: string; // YYYY-MM-DD
+  dueDate: string;
   priority: 'low' | 'medium' | 'high';
   link?: string;
   linkLabel?: string;
@@ -144,8 +144,9 @@ export interface MaterialItem {
   category: MaterialCategory;
   description: string;
   url: string;
-  formatLabel: string; // PDF, DOCX, Notion, GitHub, etc.
+  formatLabel: string;
   addedBy: string;
+  addedById?: string;
   addedAt: string;
 }
 
@@ -160,8 +161,8 @@ export interface PollItem {
   question: string;
   description?: string;
   createdAt: string;
-  expiresAt?: string;
   createdBy: string;
+  createdById?: string;
   closed?: boolean;
   options: PollOption[];
 }
@@ -186,11 +187,9 @@ export interface BuildingRoom {
 }
 
 export interface GroupDataStore {
-  version: number;
   groupId: string;
   semesterLabel: string;
-  parityReferenceDate: string; // Monday ISO date corresponding to 'odd' week
-  isDemoData: boolean;
+  parityReferenceDate: string;
   subjects: Subject[];
   students: StudentRecord[];
   bellSlots: BellSlot[];
@@ -198,11 +197,9 @@ export interface GroupDataStore {
   announcements: Announcement[];
   grades: GradeEntry[];
   attendanceSessions: AttendanceSession[];
-  // Key: `${sessionId}::${studentId}`
   attendanceRecords: Record<string, AttendanceStatus>;
   homework: HomeworkItem[];
-  // Key: userId -> array of completed homeworkIds
-  homeworkDoneByUser: Record<string, string[]>;
+  homeworkDoneIds: string[];
   labTopics: LabQueueTopic[];
   labQueue: LabQueueEntry[];
   materials: MaterialItem[];
