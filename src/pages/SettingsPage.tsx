@@ -98,14 +98,14 @@ export function SettingsPage() {
         <Card className="p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
                 <Crown className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                   Управление ролями группы {data.groupId}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                   Выдавайте роли «Староста» и «Зам. старосты» зарегистрированным участникам
                 </p>
               </div>
@@ -115,7 +115,7 @@ export function SettingsPage() {
             </Badge>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
             {data.students.map((member) => {
               const meta = ROLE_META[member.role];
               const isSelf = member.id === currentUser?.id;
@@ -126,24 +126,22 @@ export function SettingsPage() {
                 >
                   <div className="flex items-center gap-3">
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white ${
-                        member.avatarColor || 'bg-indigo-600'
-                      }`}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#171717]/10 bg-[#f4f4f5] font-mono text-xs font-medium text-[#171717] dark:border-[#ededed]/10 dark:bg-[#232325] dark:text-[#ededed]"
                     >
                       {getInitials(member.fullName)}
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                        <span className="truncate text-sm font-semibold text-[#171717] dark:text-[#ededed]">
                           {member.fullName}
                         </span>
                         {isSelf && (
-                          <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300">
+                          <span className="rounded bg-[#2563eb]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
                             Вы
                           </span>
                         )}
                       </div>
-                      <div className="truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="truncate font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
                         {member.email || '—'}
                       </div>
                     </div>
@@ -155,7 +153,7 @@ export function SettingsPage() {
                       aria-label={`Роль для ${member.fullName}`}
                       value={member.role}
                       onChange={(e) => void updateMemberRole(member.id, e.target.value as UserRole)}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                      className="rounded-xl border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] outline-none focus:border-[#2563eb]/50 focus:ring-2 focus:ring-[#2563eb]/20 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed]"
                     >
                       <option value="student">Студент</option>
                       <option value="deputy">Зам. старосты</option>
@@ -175,12 +173,12 @@ export function SettingsPage() {
         <Card className="space-y-4 p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
                 <ShieldCheck className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">Мой профиль</h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">Мой профиль</h2>
+                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                   Группа: <span className="font-mono font-semibold">{currentUser?.groupId}</span> ·{' '}
                   {currentUser?.email}
                 </p>
@@ -189,7 +187,7 @@ export function SettingsPage() {
             <Badge className={roleMeta.badgeClass}>{roleMeta.label}</Badge>
           </div>
 
-          <p className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          <p className="rounded-xl bg-[#f4f4f5] px-3.5 py-2.5 text-xs text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
             {roleMeta.description}
           </p>
 
@@ -219,14 +217,14 @@ export function SettingsPage() {
         {/* Groups & Semester */}
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-950/60 dark:text-violet-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Users className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                 Группы и семестр
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                 Доступно групп для регистрации: {groups.length}
               </p>
             </div>
@@ -236,14 +234,14 @@ export function SettingsPage() {
             {groups.map((g) => (
               <div
                 key={g.id}
-                className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/70 px-3.5 py-2.5 dark:border-indigo-900/60 dark:bg-indigo-950/35"
+                className="flex items-center justify-between rounded-xl border border-[#2563eb]/20 bg-[#2563eb]/6 px-3.5 py-2.5 dark:border-[#60a5fa]/25 dark:bg-[#60a5fa]/8"
               >
                 <div>
-                  <div className="font-mono text-sm font-bold text-indigo-800 dark:text-indigo-200">
+                  <div className="font-mono text-sm font-medium text-[#1d4ed8] dark:text-[#93c5fd]">
                     {g.name}
                   </div>
                   {g.subtitle && (
-                    <div className="text-[11px] text-indigo-600/80 dark:text-indigo-300/80">
+                    <div className="text-[11px] text-[#2563eb]/80 dark:text-[#a1a1a6]">
                       {g.subtitle}
                     </div>
                   )}
@@ -258,9 +256,9 @@ export function SettingsPage() {
           {isAdmin && (
             <form
               onSubmit={(e) => void handleAddGroup(e)}
-              className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800"
+              className="space-y-2 border-t border-[#171717]/8 pt-3 dark:border-[#ededed]/8"
             >
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Добавить новую группу
               </label>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -288,9 +286,9 @@ export function SettingsPage() {
           )}
 
           {canManage && (
-            <div className="space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <div className="space-y-3 border-t border-[#171717]/8 pt-3 dark:border-[#ededed]/8">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Название семестра
                 </label>
                 <div className="flex gap-2">
@@ -310,7 +308,7 @@ export function SettingsPage() {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Понедельник первой (нечётной) недели
                 </label>
                 <div className="flex gap-2">
@@ -336,21 +334,21 @@ export function SettingsPage() {
         {/* PWA & Backup */}
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Smartphone className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                 Приложение (PWA) и копия данных
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                 Работает в Яндекс Браузере и на телефоне без внешних шрифтов
               </p>
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 dark:bg-slate-800/60">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f4f4f5] px-4 py-3 dark:bg-[#232325]">
+            <span className="text-xs font-medium text-[#525252] dark:text-[#ededed]">
               {isPwaInstalled
                 ? 'Портал уже установлен как приложение'
                 : canInstallPwa
@@ -376,14 +374,14 @@ export function SettingsPage() {
         {/* Telegram Bot template */}
         <Card className="space-y-4 p-5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Send className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                 Telegram-бот (настройки)
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                 Сохраняется в базе данных группы для будущего подключения уведомлений
               </p>
             </div>
@@ -408,14 +406,14 @@ export function SettingsPage() {
             />
           </div>
 
-          <div className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+          <div className="space-y-2 text-xs text-[#525252] dark:text-[#a1a1a6]">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={tgRep}
                 onChange={(e) => setTgRep(e.target.checked)}
                 disabled={!canManage}
-                className="h-4 w-4 accent-indigo-600"
+                className="h-4 w-4 accent-[#2563eb]"
               />
               Уведомлять о заменах расписания
             </label>
@@ -425,7 +423,7 @@ export function SettingsPage() {
                 checked={tgHw}
                 onChange={(e) => setTgHw(e.target.checked)}
                 disabled={!canManage}
-                className="h-4 w-4 accent-indigo-600"
+                className="h-4 w-4 accent-[#2563eb]"
               />
               Напоминать о дедлайнах домашки
             </label>
@@ -435,7 +433,7 @@ export function SettingsPage() {
                 checked={tgPolls}
                 onChange={(e) => setTgPolls(e.target.checked)}
                 disabled={!canManage}
-                className="h-4 w-4 accent-indigo-600"
+                className="h-4 w-4 accent-[#2563eb]"
               />
               Отправлять новые опросы группы
             </label>
@@ -465,16 +463,16 @@ export function SettingsPage() {
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Database className="h-4 w-4" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                 {IS_YANDEX_BACKEND
                   ? 'База данных Yandex Cloud (YDB Serverless)'
                   : 'Облачная база данных Supabase'}
               </h2>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
                 {IS_YANDEX_BACKEND
                   ? `${YANDEX_API_URL} · ru-central1`
                   : `${SUPABASE_URL} · eu-central-1`}
@@ -487,7 +485,7 @@ export function SettingsPage() {
           </Badge>
         </div>
 
-        <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+        <p className="mt-3 text-xs leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
           {IS_YANDEX_BACKEND
             ? 'Портал полностью работает на серверах Yandex Cloud в РФ (Cloud Functions + YDB Serverless + Object Storage) — 100% доступно в Яндекс Браузере без VPN и укладывается в бесплатный Free Tier.'
             : 'Все шрифты (Inter, JetBrains Mono) встроены прямо в сборку без Google Fonts. Для полного переезда на российские серверы Yandex Cloud без VPN запустите скрипт yandex-cloud/deploy.ps1 (инструкция в yandex-cloud/DEPLOY.md).'}

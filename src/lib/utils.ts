@@ -183,7 +183,7 @@ export function getScholarshipStatus(subjectAverages: (number | null)[]): {
       tier: 'unknown',
       title: 'Недостаточно оценок',
       description: 'Добавьте оценки, чтобы рассчитать прогноз стипендии.',
-      colorClass: 'text-slate-600 dark:text-slate-300',
+      colorClass: 'text-[#525252] dark:text-[#a1a1a6]',
     };
   }
   const hasTwo = valid.some((v) => v < 2.5);
@@ -196,7 +196,7 @@ export function getScholarshipStatus(subjectAverages: (number | null)[]): {
       tier: 'none',
       title: 'Риск задолженности',
       description: 'Есть предмет со средним ниже 2.5 — стипендия под угрозой.',
-      colorClass: 'text-rose-600 dark:text-rose-400',
+      colorClass: 'text-[#dc2626] dark:text-[#e5484d]',
     };
   }
   if (hasThree) {
@@ -204,15 +204,15 @@ export function getScholarshipStatus(subjectAverages: (number | null)[]): {
       tier: 'none',
       title: 'Без академической стипендии',
       description: 'Есть прогнозируемая «3» (средний ниже 3.5). Подтяните слабые предметы.',
-      colorClass: 'text-rose-600 dark:text-rose-400',
+      colorClass: 'text-[#dc2626] dark:text-[#e5484d]',
     };
   }
   if (allFive) {
     return {
       tier: 'increased',
       title: 'Повышенная стипендия (прогноз)',
-      description: 'Все предметы идут на «5» (средний от 4.5 и выше). Так держать!',
-      colorClass: 'text-emerald-600 dark:text-emerald-400',
+      description: 'Все предметы идут на «5» (средний от 4.5 и выше).',
+      colorClass: 'text-[#16a34a] dark:text-[#4cc38a]',
     };
   }
   if (nearBorder) {
@@ -220,14 +220,14 @@ export function getScholarshipStatus(subjectAverages: (number | null)[]): {
       tier: 'risk',
       title: 'Обычная стипендия (на грани)',
       description: 'Один из предметов близко к порогу 3.5 — желательно закрепиться парой четвёрок.',
-      colorClass: 'text-amber-600 dark:text-amber-400',
+      colorClass: 'text-[#d97706] dark:text-[#e5a93c]',
     };
   }
   return {
     tier: 'standard',
     title: 'Обычная стипендия (прогноз)',
-    description: 'Все предметы идут на «4» и «5» (средний 3.5+). Отличный запас.',
-    colorClass: 'text-sky-600 dark:text-sky-400',
+    description: 'Все предметы идут на «4» и «5» (средний 3.5+).',
+    colorClass: 'text-[#2563eb] dark:text-[#60a5fa]',
   };
 }
 
@@ -274,18 +274,18 @@ export function simpleLocalHash(input: string): string {
 
 export function gradeColorClass(grade: number): string {
   if (grade === 5)
-    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800';
+    return 'border-[#16a34a]/25 bg-[#16a34a]/10 text-[#15803d] dark:border-[#4cc38a]/30 dark:bg-[#4cc38a]/15 dark:text-[#4cc38a]';
   if (grade === 4)
-    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800';
+    return 'border-[#2563eb]/25 bg-[#2563eb]/10 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]';
   if (grade === 3)
-    return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800';
-  return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800';
+    return 'border-[#d97706]/25 bg-[#d97706]/10 text-[#b45309] dark:border-[#e5a93c]/30 dark:bg-[#e5a93c]/15 dark:text-[#f0c060]';
+  return 'border-[#dc2626]/25 bg-[#dc2626]/10 text-[#b91c1c] dark:border-[#e5484d]/30 dark:bg-[#e5484d]/15 dark:text-[#f87171]';
 }
 
 export function avgTextClass(avg: number | null): string {
-  if (avg === null) return 'text-slate-400 dark:text-slate-500';
-  if (avg >= 4.5) return 'text-emerald-600 dark:text-emerald-400';
-  if (avg >= 3.5) return 'text-sky-600 dark:text-sky-400';
-  if (avg >= 2.5) return 'text-amber-600 dark:text-amber-400';
-  return 'text-rose-600 dark:text-rose-400';
+  if (avg === null) return 'text-[#737373] dark:text-[#85858b]';
+  if (avg >= 4.5) return 'text-[#16a34a] dark:text-[#4cc38a]';
+  if (avg >= 3.5) return 'text-[#2563eb] dark:text-[#60a5fa]';
+  if (avg >= 2.5) return 'text-[#d97706] dark:text-[#e5a93c]';
+  return 'text-[#dc2626] dark:text-[#e5484d]';
 }

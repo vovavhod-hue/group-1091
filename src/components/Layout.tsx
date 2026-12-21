@@ -5,7 +5,6 @@ import {
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
-  Crown,
   Download,
   FolderOpen,
   GraduationCap,
@@ -17,7 +16,6 @@ import {
   Moon,
   RefreshCw,
   Settings,
-  ShieldCheck,
   Sun,
   UserCheck,
   WifiOff,
@@ -27,12 +25,13 @@ import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { getInitials } from '../lib/utils';
 import { RouteId } from '../types';
+import { BrandMark } from './ui';
 
 interface NavItem {
   id: RouteId;
   label: string;
   shortLabel: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
   badge?: number;
 }
 
@@ -48,8 +47,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     dataLoading,
     isOfflineFallback,
     currentParity,
-    isAdmin,
-    canManage,
     refreshData,
     toasts,
     dismissToast,
@@ -62,14 +59,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const pendingHomeworkCount = data.homework.filter(
     (hw) => !data.homeworkDoneIds.includes(hw.id)
   ).length;
+  const activePollsCount = data.polls.filter((p) => !p.closed).length;
   const roleMeta = currentUser ? ROLE_META[currentUser.role] : ROLE_META.student;
 
-  const activePollsCount = data.polls.filter((p) => !p.closed).length;
-
-  const navItems: NavItem[] = [
-    { id: 'dashboard', label: 'Главная', shortLabel: 'Главная', icon: Home },
+  const studyItems: NavItem[] = [
+    { id: 'dashboard', label: 'Обзор', shortLabel: 'Обзор', icon: Home },
     { id: 'schedule', label: 'Расписание', shortLabel: 'Пары', icon: CalendarDays },
-    { id: 'grades', label: 'Оценки и балл', shortLabel: 'Оценки', icon: GraduationCap },
+    { id: 'grades', label: 'Оценки', shortLabel: 'Оценки', icon: GraduationCap },
     { id: 'attendance', label: 'Посещаемость', shortLabel: 'Явка', icon: UserCheck },
     {
       id: 'homework',
@@ -78,11 +74,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
       icon: ClipboardCheck,
       badge: pendingHomeworkCount || undefined,
     },
+  ];
+
+  const groupItems: NavItem[] = [
     { id: 'queue', label: 'Очередь на лабы', shortLabel: 'Очередь', icon: ListOrdered },
     { id: 'materials', label: 'Материалы', shortLabel: 'Файлы', icon: FolderOpen },
     {
       id: 'useful',
-      label: 'Полезное и опросы',
+      label: 'Опросы и полезное',
       shortLabel: 'Опросы',
       icon: BookOpen,
       badge: activePollsCount || undefined,
@@ -90,150 +89,138 @@ export function Layout({ children }: { children: React.ReactNode }) {
     { id: 'settings', label: 'Настройки', shortLabel: 'Ещё', icon: Settings },
   ];
 
-  const mobilePrimary: NavItem[] = [
-    navItems[1], // schedule
-    navItems[2], // grades
-    navItems[3], // attendance
-    navItems[4], // homework
-  ];
+  const mobilePrimary: NavItem[] = [studyItems[1], studyItems[2], studyItems[3], studyItems[4]];
+  const mobileExtra: NavItem[] = [studyItems[0], ...groupItems];
 
-  const mobileExtra = [navItems[0], navItems[5], navItems[6], navItems[7], navItems[8]];
-
-  const parityLabel = currentParity === 'odd' ? 'Нечётная (числитель)' : 'Чётная (знаменатель)';
-  const parityShort = currentParity === 'odd' ? 'Нечёт.' : 'Чёт.';
+  const parityShort = currentParity === 'odd' ? 'Нечётная' : 'Чётная';
 
   const handleNav = (id: RouteId) => {
     navigate(id);
     setMoreOpen(false);
   };
 
+  const renderNavLink = (item: NavItem) => {
+    const active = route === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleNav(item.id)}
+        className={`flex h-9 w-full items-center justify-between rounded-lg px-2.5 text-sm transition-colors cursor-pointer ${
+          active
+            ? 'nav-active font-medium text-[#171717] dark:text-[#ededed]'
+            : 'border border-transparent text-[#525252] hover:bg-[#171717]/[0.04] hover:text-[#171717] dark:text-[#a1a1a6] dark:hover:bg-[#ededed]/[0.05] dark:hover:text-[#ededed]'
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <item.icon
+            className={`h-4 w-4 shrink-0 ${
+              active
+                ? 'text-[#2563eb] dark:text-[#60a5fa]'
+                : 'text-[#6b6b70] dark:text-[#85858b]'
+            }`}
+            strokeWidth={1.5}
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+        {item.badge !== undefined && (
+          <span className="font-mono text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
+            {item.badge}
+          </span>
+        )}
+      </button>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200/85 bg-white lg:flex dark:border-slate-800 dark:bg-slate-900">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-[#171717]/8 bg-[#f4f4f5]/70 lg:flex dark:border-[#ededed]/8 dark:bg-[#0f0f10]">
         {/* Brand */}
-        <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20">
-            <GraduationCap className="h-5 w-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
-              Портал группы
+        <div className="flex items-center justify-between px-4 py-4">
+          <button
+            type="button"
+            onClick={() => handleNav('dashboard')}
+            className="flex items-center gap-2.5 text-left cursor-pointer"
+          >
+            <BrandMark className="h-7 w-7" />
+            <div className="min-w-0">
+              <div className="text-sm font-medium leading-none text-[#171717] dark:text-[#ededed]">
+                Журнал
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-[#6b6b70] tabular-nums dark:text-[#85858b]">
+                {data.groupId}
+              </div>
             </div>
-            <div className="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-              {data.groupId}
-            </div>
-          </div>
+          </button>
         </div>
 
-        {/* Week parity pill */}
-        <div className="px-4 pt-4">
-          <div className="flex items-center justify-between rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs dark:border-indigo-900/60 dark:bg-indigo-950/40">
-            <span className="font-medium text-indigo-700 dark:text-indigo-300">Неделя сейчас</span>
-            <span className="rounded-md bg-white px-2 py-0.5 font-semibold text-indigo-700 shadow-sm dark:bg-indigo-900/80 dark:text-indigo-200">
+        {/* Week parity meta row */}
+        <div className="px-4 pb-4">
+          <div className="flex items-center justify-between rounded-lg border border-[#171717]/8 bg-white px-2.5 py-2 text-xs dark:border-[#ededed]/8 dark:bg-[#19191b]">
+            <span className="text-[#6b6b70] dark:text-[#85858b]">Неделя</span>
+            <span className="flex items-center gap-1.5 font-medium text-[#171717] dark:text-[#ededed]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2563eb] dark:bg-[#60a5fa]" />
               {parityShort}
             </span>
           </div>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {navItems.map((item) => {
-            const active = route === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNav(item.id)}
-                className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition cursor-pointer ${
-                  active
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/65 dark:text-indigo-300'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <item.icon
-                    className={`h-[18px] w-[18px] ${
-                      active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'
-                    }`}
-                  />
-                  {item.label}
-                </span>
-                {item.badge !== undefined && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-                      active
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        {/* Nav groups */}
+        <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          <div className="px-2.5 pb-2 text-xs text-[#6b6b70] dark:text-[#85858b]">Учёба</div>
+          <div className="space-y-0.5">{studyItems.map(renderNavLink)}</div>
+
+          <div className="mt-6 px-2.5 pb-2 text-xs text-[#6b6b70] dark:text-[#85858b]">Группа</div>
+          <div className="space-y-0.5">{groupItems.map(renderNavLink)}</div>
         </nav>
 
-        {/* Bottom PWA & user profile */}
-        <div className="space-y-3 border-t border-slate-100 p-3 dark:border-slate-800">
+        {/* Bottom PWA & Profile */}
+        <div className="space-y-2 border-t border-[#171717]/8 p-3 dark:border-[#ededed]/8">
           {!isPwaInstalled && canInstallPwa && (
             <button
               type="button"
-              onClick={promptInstallPwa}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 cursor-pointer dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300"
+              onClick={() => void promptInstallPwa()}
+              className="flex h-8 w-full items-center justify-center gap-2 rounded-lg border border-[#171717]/10 bg-white text-xs font-medium text-[#171717] transition-colors hover:bg-[#ededf0] cursor-pointer dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#ededed] dark:hover:bg-[#232325]"
             >
-              <Download className="h-3.5 w-3.5" />
-              Установить на устройство
+              <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
+              Установить приложение
             </button>
           )}
 
           {currentUser && (
-            <div className="flex items-center gap-2.5 rounded-xl bg-slate-50 p-2.5 dark:bg-slate-800/70">
-              <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold text-white ${currentUser.avatarColor}`}
-              >
+            <div className="flex items-center gap-2 rounded-lg px-1 py-1">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[#171717]/10 bg-white font-mono text-[11px] font-medium text-[#171717] dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#ededed]">
                 {getInitials(currentUser.name)}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-semibold text-slate-900 dark:text-white">
+                <div className="truncate text-xs font-medium text-[#171717] dark:text-[#ededed]">
                   {currentUser.name}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  {isAdmin ? (
-                    <Crown className="h-3 w-3 text-amber-500" />
-                  ) : canManage ? (
-                    <ShieldCheck className="h-3 w-3 text-indigo-500" />
-                  ) : null}
-                  <span
-                    className={
-                      isAdmin
-                        ? 'font-medium text-amber-600 dark:text-amber-400'
-                        : canManage
-                          ? 'font-medium text-indigo-600 dark:text-indigo-400'
-                          : ''
-                    }
-                  >
-                    {roleMeta.label}
-                  </span>
+                <div className="truncate text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                  {roleMeta.label}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Сменить тему"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white hover:text-slate-700 cursor-pointer dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                className="rounded-md p-1.5 text-[#6b6b70] transition-colors hover:bg-[#171717]/[0.05] hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:bg-[#ededed]/[0.06] dark:hover:text-[#ededed]"
               >
-                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Moon className="h-4 w-4" strokeWidth={1.5} />
+                )}
               </button>
               <button
                 type="button"
-                onClick={logout}
+                onClick={() => void logout()}
                 aria-label="Выйти"
                 title="Выйти"
-                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
+                className="rounded-md p-1.5 text-[#6b6b70] transition-colors hover:bg-[#dc2626]/10 hover:text-[#dc2626] cursor-pointer dark:text-[#85858b] dark:hover:bg-[#e5484d]/15 dark:hover:text-[#f87171]"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
           )}
@@ -241,80 +228,80 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main area */}
-      <div className="flex min-h-screen flex-col lg:pl-64">
-        {/* Mobile top header */}
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="flex min-h-screen flex-col lg:pl-60">
+        {/* Mobile header */}
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#171717]/8 bg-[#fafafa]/95 px-4 backdrop-blur-sm lg:hidden dark:border-[#ededed]/8 dark:bg-[#141415]/95">
           <button
             type="button"
             onClick={() => handleNav('dashboard')}
             className="flex items-center gap-2.5 text-left"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-600 to-violet-600 text-white">
-              <GraduationCap className="h-4 w-4" />
-            </div>
+            <BrandMark className="h-7 w-7" />
             <div>
-              <div className="font-mono text-xs font-bold text-slate-900 dark:text-white">
+              <div className="font-mono text-xs font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
                 {data.groupId}
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">{parityLabel}</div>
+              <div className="mt-1 text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                {parityShort} неделя
+              </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5">
-            {(isAdmin || canManage) && (
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${roleMeta.badgeClass}`}
-              >
-                {roleMeta.label}
-              </span>
-            )}
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => void refreshData()}
               aria-label="Обновить данные"
-              className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6b6b70] transition-colors hover:bg-[#f4f4f5] dark:text-[#85858b] dark:hover:bg-[#232325]"
             >
-              <RefreshCw className={`h-4 w-4 ${dataLoading ? 'animate-spin text-indigo-500' : ''}`} />
+              <RefreshCw
+                className={`h-4 w-4 ${dataLoading ? 'animate-spin text-[#2563eb] dark:text-[#60a5fa]' : ''}`}
+                strokeWidth={1.5}
+              />
             </button>
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="Переключить тему"
-              className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#6b6b70] transition-colors hover:bg-[#f4f4f5] dark:text-[#85858b] dark:hover:bg-[#232325]"
             >
-              {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" strokeWidth={1.5} />
+              ) : (
+                <Moon className="h-4 w-4" strokeWidth={1.5} />
+              )}
             </button>
           </div>
         </header>
 
         {/* Offline cache fallback notice */}
         {isOfflineFallback && (
-          <div className="border-b border-amber-200/70 bg-amber-50/80 px-4 py-2 text-xs text-amber-900 sm:px-6 lg:px-8 dark:border-amber-900/50 dark:bg-amber-950/35 dark:text-amber-200">
-            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
+          <div className="border-b border-[#d97706]/25 bg-[#d97706]/8 px-4 py-2 text-xs text-[#b45309] sm:px-6 lg:px-8 dark:border-[#e5a93c]/25 dark:bg-[#e5a93c]/10 dark:text-[#f0c060]">
+            <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5">
-                <WifiOff className="h-3.5 w-3.5" />
-                Оффлайн-режим: показана последняя сохранённая копия данных.
+                <WifiOff className="h-3.5 w-3.5" strokeWidth={1.5} />
+                Оффлайн-режим: показана сохранённая копия
               </span>
               <button
                 type="button"
                 onClick={() => void refreshData()}
-                className="font-semibold underline underline-offset-2 cursor-pointer"
+                className="font-medium underline underline-offset-2 cursor-pointer"
               >
-                Повторить →
+                Повторить
               </button>
             </div>
           </div>
         )}
 
         {/* Page content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-5 pb-24 sm:px-6 lg:px-8 lg:py-7">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>
 
-      {/* Mobile bottom navigation */}
-      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/90 bg-white/95 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95">
-        <div className="grid grid-cols-5 px-1 pt-1.5">
+      {/* Mobile bottom nav */}
+      <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[#171717]/8 bg-white/95 backdrop-blur-sm lg:hidden dark:border-[#ededed]/8 dark:bg-[#0f0f10]/95">
+        <div className="grid grid-cols-5 px-2 pt-1.5">
           {mobilePrimary.map((item) => {
             const active = route === item.id;
             return (
@@ -322,16 +309,16 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
-                className={`relative flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium transition ${
+                className={`relative flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] transition-colors ${
                   active
-                    ? 'text-indigo-600 dark:text-indigo-400'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'font-medium text-[#2563eb] dark:text-[#60a5fa]'
+                    : 'text-[#6b6b70] dark:text-[#85858b]'
                 }`}
               >
                 <div className="relative">
-                  <item.icon className="h-5 w-5" />
+                  <item.icon className="h-[18px] w-[18px]" strokeWidth={1.5} />
                   {item.badge !== undefined && (
-                    <span className="absolute -top-1 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
+                    <span className="absolute -top-1 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#2563eb] px-1 font-mono text-[10px] font-medium text-white">
                       {item.badge}
                     </span>
                   )}
@@ -343,39 +330,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium transition ${
+            className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] transition-colors ${
               mobileExtra.some((e) => e.id === route)
-                ? 'text-indigo-600 dark:text-indigo-400'
-                : 'text-slate-500 dark:text-slate-400'
+                ? 'font-medium text-[#2563eb] dark:text-[#60a5fa]'
+                : 'text-[#6b6b70] dark:text-[#85858b]'
             }`}
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-[18px] w-[18px]" strokeWidth={1.5} />
             <span>Ещё</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile "More" drawer */}
+      {/* Mobile drawer */}
       {moreOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-slate-950/50 backdrop-blur-[2px] lg:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-black/50 lg:hidden"
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="pb-safe animate-fade-in w-full rounded-t-3xl border-t border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            className="pb-safe animate-fade-in w-full rounded-t-2xl border-t border-[#171717]/10 bg-white p-5 dark:border-[#ededed]/10 dark:bg-[#19191b]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
-              <div className="font-semibold text-slate-900 dark:text-white">Все разделы</div>
+              <div className="text-sm font-medium text-[#171717] dark:text-[#ededed]">Разделы</div>
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="rounded-lg p-1.5 text-[#6b6b70] hover:bg-[#f4f4f5] dark:text-[#85858b] dark:hover:bg-[#232325]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2">
               {mobileExtra.map((item) => {
                 const active = route === item.id;
                 return (
@@ -383,45 +370,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     key={item.id}
                     type="button"
                     onClick={() => handleNav(item.id)}
-                    className={`flex items-center gap-2.5 rounded-2xl border p-3.5 text-left text-sm font-medium transition ${
+                    className={`flex items-center gap-2.5 rounded-lg border p-3 text-left text-sm transition-colors ${
                       active
-                        ? 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
-                        : 'border-slate-200 bg-slate-50/70 text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-200'
+                        ? 'border-[#2563eb]/25 bg-[#2563eb]/8 font-medium text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]'
+                        : 'border-[#171717]/8 bg-[#fafafa] text-[#171717] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#ededed]'
                     }`}
                   >
-                    <item.icon className="h-4 w-4 shrink-0" />
+                    <item.icon className="h-4 w-4 shrink-0" strokeWidth={1.5} />
                     <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
             </div>
             {currentUser && (
-              <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-100 p-3 dark:bg-slate-800">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-xl text-xs font-bold text-white ${currentUser.avatarColor}`}
-                  >
-                    {getInitials(currentUser.name)}
+              <div className="mt-4 flex items-center justify-between rounded-lg border border-[#171717]/8 bg-[#fafafa] p-3 dark:border-[#ededed]/8 dark:bg-[#141415]">
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-[#171717] dark:text-[#ededed]">
+                    {currentUser.name}
                   </div>
-                  <div>
-                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
-                      {currentUser.name}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {currentUser.email}
-                    </div>
+                  <div className="truncate text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                    {roleMeta.label} · {currentUser.email}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
                     setMoreOpen(false);
-                    logout();
+                    void logout();
                   }}
-                  className="rounded-xl p-2 text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                  className="rounded-lg p-2 text-[#dc2626] hover:bg-[#dc2626]/10 dark:text-[#f87171]"
                   aria-label="Выйти"
                 >
-                  <LogOut className="h-4 w-4" />
+                  <LogOut className="h-4 w-4" strokeWidth={1.5} />
                 </button>
               </div>
             )}
@@ -429,23 +409,29 @@ export function Layout({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Toast stack */}
+      {/* Toasts */}
       <div className="pointer-events-none fixed right-4 bottom-20 z-50 flex flex-col gap-2 sm:right-6 lg:bottom-6">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="animate-fade-in pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-800 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            className="animate-fade-in pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-lg border border-[#171717]/12 bg-white px-3.5 py-2.5 text-sm text-[#171717] shadow-lg dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed] dark:shadow-none"
           >
-            {t.type === 'success' && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />}
-            {t.type === 'error' && <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />}
-            {t.type === 'info' && <Info className="h-4 w-4 shrink-0 text-indigo-500" />}
+            {t.type === 'success' && (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16a34a] dark:text-[#4cc38a]" strokeWidth={1.5} />
+            )}
+            {t.type === 'error' && (
+              <AlertCircle className="h-4 w-4 shrink-0 text-[#dc2626] dark:text-[#e5484d]" strokeWidth={1.5} />
+            )}
+            {t.type === 'info' && (
+              <Info className="h-4 w-4 shrink-0 text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
+            )}
             <span className="flex-1">{t.text}</span>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}
-              className="rounded p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              className="rounded p-0.5 text-[#6b6b70] hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
         ))}

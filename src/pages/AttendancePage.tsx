@@ -249,26 +249,26 @@ export function AttendancePage() {
       {/* KPI cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Card className="p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Средняя явка</div>
-          <div className="mt-1 font-mono text-2xl font-bold text-emerald-600 tabular-nums dark:text-emerald-400">
+          <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Средняя явка</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-emerald-600 tabular-nums dark:text-emerald-400">
             {stats.avgPct}%
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Уважительные (Б, З)</div>
-          <div className="mt-1 font-mono text-2xl font-bold text-sky-600 tabular-nums dark:text-sky-400">
+          <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Уважительные (Б, З)</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-sky-600 tabular-nums dark:text-sky-400">
             {stats.totalExcused} ч.
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Неуважительные (Н, О)</div>
-          <div className="mt-1 font-mono text-2xl font-bold text-rose-600 tabular-nums dark:text-rose-400">
+          <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Неуважительные (Н, О)</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-rose-600 tabular-nums dark:text-rose-400">
             {stats.totalUnexcused} ч.
           </div>
         </Card>
         <Card className="p-4">
-          <div className="text-xs text-slate-500 dark:text-slate-400">Всего пропущено</div>
-          <div className="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums dark:text-white">
+          <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Всего пропущено</div>
+          <div className="mt-1 font-mono text-2xl font-medium text-[#171717] tabular-nums dark:text-[#ededed]">
             {stats.totalAll} ч.
           </div>
         </Card>
@@ -277,12 +277,12 @@ export function AttendancePage() {
       {/* Filters toolbar */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#737373]" />
           <input
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Поиск по ФИО..."
+            placeholder="Поиск по ФИО"
             className={`${inputClass} pl-10`}
           />
         </div>
@@ -313,7 +313,7 @@ export function AttendancePage() {
       </div>
 
       {canManage && (
-        <div className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3.5 py-2.5 text-xs text-indigo-800 dark:border-indigo-900/50 dark:bg-indigo-950/35 dark:text-indigo-200">
+        <div className="flex items-center gap-2 rounded-xl border border-[#2563eb]/15 bg-[#2563eb]/6 px-3.5 py-2.5 text-xs text-[#1d4ed8] dark:border-[#60a5fa]/20 dark:bg-[#60a5fa]/8 dark:text-[#93c5fd]">
           <Info className="h-4 w-4 shrink-0" />
           Пустая ячейка — студент был на паре. Клик переключает отметку по кругу:{' '}
           <strong className="font-mono">пусто → Н → Б → З → О → пусто</strong>.
@@ -324,11 +324,11 @@ export function AttendancePage() {
       <Card className="overflow-hidden">
         {visibleSessions.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-            <UserCheck className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-600" />
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            <UserCheck className="mb-2 h-8 w-8 text-[#a1a1a6] dark:text-[#525252]" />
+            <p className="text-sm font-medium text-[#525252] dark:text-[#ededed]">
               Занятия ещё не добавлены
             </p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-[#6b6b70] dark:text-[#737373]">
               Нажмите «Добавить день / пару», чтобы создать колонки расписания как в таблице.
             </p>
           </div>
@@ -337,16 +337,16 @@ export function AttendancePage() {
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 {/* Row 1: Grouped day headers */}
-                <tr className="border-b border-slate-200 bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/80">
+                <tr className="border-b border-[#171717]/10 bg-[#f4f4f5] dark:border-[#ededed]/8 dark:bg-[#232325]">
                   <th
                     rowSpan={2}
-                    className="sticky left-0 z-20 w-10 border-r border-slate-200 bg-slate-100 px-2 py-2.5 text-center font-semibold text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"
+                    className="sticky left-0 z-20 w-10 border-r border-[#171717]/10 bg-[#f4f4f5] px-2 py-2.5 text-center font-semibold text-[#6b6b70] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#737373]"
                   >
                     №
                   </th>
                   <th
                     rowSpan={2}
-                    className="sticky left-10 z-20 min-w-[180px] border-r-2 border-slate-200 bg-slate-100 px-3 py-2.5 font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="sticky left-10 z-20 min-w-[180px] border-r-2 border-[#171717]/10 bg-[#f4f4f5] px-3 py-2.5 font-semibold text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]"
                   >
                     ФИО
                   </th>
@@ -354,21 +354,21 @@ export function AttendancePage() {
                     <th
                       key={day.date}
                       colSpan={day.sessions.length}
-                      className="border-r-2 border-slate-200 px-2 py-2 text-center font-bold whitespace-nowrap text-slate-800 dark:border-slate-700 dark:text-slate-100"
+                      className="border-r-2 border-[#171717]/10 px-2 py-2 text-center font-medium whitespace-nowrap text-[#171717] dark:border-[#ededed]/12 dark:text-[#ededed]"
                     >
                       {formatDayHeader(day.date)}
                     </th>
                   ))}
                   <th
                     colSpan={3}
-                    className="sticky right-0 z-20 border-l-2 border-slate-200 bg-slate-100 px-2 py-2 text-center font-bold whitespace-nowrap text-indigo-700 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-300"
+                    className="sticky right-0 z-20 border-l-2 border-[#171717]/10 bg-[#f4f4f5] px-2 py-2 text-center font-medium whitespace-nowrap text-[#1d4ed8] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#93c5fd]"
                   >
                     Пропущено (часы)
                   </th>
                 </tr>
 
                 {/* Row 2: Subject short names under each day + summary sub-headers */}
-                <tr className="border-b-2 border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900">
+                <tr className="border-b-2 border-[#171717]/10 bg-[#f4f4f5] dark:border-[#ededed]/12 dark:bg-[#19191b]">
                   {groupedDays.map((day) =>
                     day.sessions.map((ses, idx) => {
                       const sub = subjectMap[ses.subjectId];
@@ -379,22 +379,22 @@ export function AttendancePage() {
                           title={`${sub?.name ?? 'Предмет'} · ${ses.pairNumber} пара${
                             ses.topic ? ` — ${ses.topic}` : ''
                           }`}
-                          className={`min-w-[54px] max-w-[78px] px-1.5 py-2 text-center align-bottom font-medium text-slate-600 dark:text-slate-300 ${
+                          className={`min-w-[54px] max-w-[78px] px-1.5 py-2 text-center align-bottom font-medium text-[#525252] dark:text-[#a1a1a6] ${
                             isLastInDay
-                              ? 'border-r-2 border-slate-200 dark:border-slate-700'
-                              : 'border-r border-slate-100 dark:border-slate-800'
+                              ? 'border-r-2 border-[#171717]/10 dark:border-[#ededed]/12'
+                              : 'border-r border-[#171717]/8 dark:border-[#ededed]/8'
                           }`}
                         >
                           <div className="truncate text-[10px] font-semibold">
                             {sub?.shortName ?? 'Пара'}
                           </div>
-                          <div className="mt-0.5 flex items-center justify-center gap-1 text-[9px] text-slate-400">
+                          <div className="mt-0.5 flex items-center justify-center gap-1 text-[9px] text-[#737373]">
                             <span>{ses.pairNumber}п</span>
                             {canManage && (
                               <button
                                 type="button"
                                 onClick={() => void deleteAttendanceSession(ses.id)}
-                                className="rounded text-slate-300 transition hover:text-rose-500 cursor-pointer dark:text-slate-600"
+                                className="rounded text-[#a1a1a6] transition hover:text-rose-500 cursor-pointer dark:text-[#525252]"
                                 title="Удалить пару"
                               >
                                 <Trash2 className="h-2.5 w-2.5" />
@@ -405,48 +405,48 @@ export function AttendancePage() {
                       );
                     })
                   )}
-                  <th className="sticky right-[108px] z-20 w-[54px] border-l-2 border-r border-slate-200 bg-sky-50/90 px-1.5 py-2 text-center text-[10px] font-bold text-sky-700 dark:border-slate-700 dark:bg-sky-950/60 dark:text-sky-300">
+                  <th className="sticky right-[108px] z-20 w-[54px] border-l-2 border-r border-[#171717]/10 bg-sky-50/90 px-1.5 py-2 text-center text-[10px] font-medium text-sky-700 dark:border-[#ededed]/12 dark:bg-sky-950/60 dark:text-sky-300">
                     Уваж
                   </th>
-                  <th className="sticky right-[54px] z-20 w-[54px] border-r border-slate-200 bg-rose-50/90 px-1.5 py-2 text-center text-[10px] font-bold text-rose-700 dark:border-slate-700 dark:bg-rose-950/60 dark:text-rose-300">
+                  <th className="sticky right-[54px] z-20 w-[54px] border-r border-[#171717]/10 bg-rose-50/90 px-1.5 py-2 text-center text-[10px] font-medium text-rose-700 dark:border-[#ededed]/12 dark:bg-rose-950/60 dark:text-rose-300">
                     Неув
                   </th>
-                  <th className="sticky right-0 z-20 w-[54px] bg-slate-100 px-1.5 py-2 text-center text-[10px] font-bold text-slate-800 dark:bg-slate-800 dark:text-white">
+                  <th className="sticky right-0 z-20 w-[54px] bg-[#f4f4f5] px-1.5 py-2 text-center text-[10px] font-medium text-[#171717] dark:bg-[#232325] dark:text-[#ededed]">
                     Всего
                   </th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
                 {filteredStudents.map((stu, rowIdx) => {
                   const s = stats.byStudent.get(stu.id);
                   const isMe = currentUser?.id === stu.id;
                   const rowBg = isMe
-                    ? 'bg-indigo-50/50 dark:bg-indigo-950/25'
+                    ? 'bg-[#2563eb]/8/50 dark:bg-[#60a5fa]/8'
                     : rowIdx % 2 === 1
-                      ? 'bg-slate-50/40 dark:bg-slate-900/60'
-                      : 'bg-white dark:bg-slate-900';
+                      ? 'bg-[#fafafa]/60 dark:bg-[#19191b]'
+                      : 'bg-white dark:bg-[#19191b]';
 
                   return (
                     <tr
                       key={stu.id}
-                      className={`${rowBg} transition hover:bg-indigo-50/35 dark:hover:bg-slate-800/45`}
+                      className={`${rowBg} transition hover:bg-[#2563eb]/8/35 dark:hover:bg-[#232325]/60`}
                     >
                       <td
-                        className={`sticky left-0 z-10 border-r border-slate-200 px-2 py-2 text-center font-mono text-[11px] text-slate-400 tabular-nums dark:border-slate-800 ${
-                          isMe ? 'bg-indigo-50 dark:bg-slate-900' : 'bg-white dark:bg-slate-900'
+                        className={`sticky left-0 z-10 border-r border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] text-[#737373] tabular-nums dark:border-[#ededed]/8 ${
+                          isMe ? 'bg-[#2563eb]/8 dark:bg-[#19191b]' : 'bg-white dark:bg-[#19191b]'
                         }`}
                       >
                         {rowIdx + 1}.
                       </td>
                       <td
-                        className={`sticky left-10 z-10 whitespace-nowrap border-r-2 border-slate-200 px-3 py-2 font-semibold text-slate-900 dark:border-slate-700 dark:text-white ${
-                          isMe ? 'bg-indigo-50 dark:bg-slate-900' : 'bg-white dark:bg-slate-900'
+                        className={`sticky left-10 z-10 whitespace-nowrap border-r-2 border-[#171717]/10 px-3 py-2 font-semibold text-[#171717] dark:border-[#ededed]/12 dark:text-[#ededed] ${
+                          isMe ? 'bg-[#2563eb]/8 dark:bg-[#19191b]' : 'bg-white dark:bg-[#19191b]'
                         }`}
                       >
                         {stu.fullName}
                         {isMe && (
-                          <span className="ml-1.5 rounded bg-indigo-100 px-1 py-0.5 text-[9px] font-bold text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300">
+                          <span className="ml-1.5 rounded bg-[#2563eb]/10 px-1 py-0.5 text-[9px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
                             Вы
                           </span>
                         )}
@@ -463,8 +463,8 @@ export function AttendancePage() {
                               key={ses.id}
                               className={`p-1 text-center ${
                                 isLastInDay
-                                  ? 'border-r-2 border-slate-200 dark:border-slate-700'
-                                  : 'border-r border-slate-100 dark:border-slate-800'
+                                  ? 'border-r-2 border-[#171717]/10 dark:border-[#ededed]/12'
+                                  : 'border-r border-[#171717]/8 dark:border-[#ededed]/8'
                               }`}
                             >
                               <button
@@ -474,11 +474,11 @@ export function AttendancePage() {
                                 title={`${stu.fullName} · ${meta.label}${
                                   canManage ? ' (клик — сменить)' : ''
                                 }`}
-                                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border font-mono text-[11px] font-bold transition ${
+                                className={`inline-flex h-7 w-7 items-center justify-center rounded-lg border font-mono text-[11px] font-medium transition ${
                                   meta.className
                                 } ${
                                   canManage
-                                    ? 'cursor-pointer hover:scale-105 active:scale-95'
+                                    ? 'cursor-pointer active:scale-95'
                                     : 'cursor-default'
                                 }`}
                               >
@@ -489,13 +489,13 @@ export function AttendancePage() {
                         })
                       )}
 
-                      <td className="sticky right-[108px] z-10 border-l-2 border-r border-slate-200 bg-sky-50/50 px-1.5 py-2 text-center font-mono font-bold tabular-nums text-sky-700 dark:border-slate-700 dark:bg-slate-900 dark:text-sky-400">
+                      <td className="sticky right-[108px] z-10 border-l-2 border-r border-[#171717]/10 bg-sky-50/50 px-1.5 py-2 text-center font-mono font-medium tabular-nums text-sky-700 dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-sky-400">
                         {s?.excusedHours ?? 0}
                       </td>
-                      <td className="sticky right-[54px] z-10 border-r border-slate-200 bg-rose-50/50 px-1.5 py-2 text-center font-mono font-bold tabular-nums text-rose-700 dark:border-slate-700 dark:bg-slate-900 dark:text-rose-400">
+                      <td className="sticky right-[54px] z-10 border-r border-[#171717]/10 bg-rose-50/50 px-1.5 py-2 text-center font-mono font-medium tabular-nums text-rose-700 dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-rose-400">
                         {s?.unexcusedHours ?? 0}
                       </td>
-                      <td className="sticky right-0 z-10 bg-slate-50 px-1.5 py-2 text-center font-mono font-extrabold tabular-nums text-slate-900 dark:bg-slate-800 dark:text-white">
+                      <td className="sticky right-0 z-10 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono font-medium tabular-nums text-[#171717] dark:bg-[#232325] dark:text-[#ededed]">
                         {s?.totalHours ?? 0}
                       </td>
                     </tr>
@@ -505,20 +505,20 @@ export function AttendancePage() {
 
               {/* Footer total row matching Google Sheet ("Пропущено всего:") */}
               <tfoot>
-                <tr className="border-t-2 border-slate-300 bg-slate-100/90 font-bold dark:border-slate-700 dark:bg-slate-800/90">
+                <tr className="border-t-2 border-[#171717]/14 bg-[#f4f4f5] font-medium dark:border-[#ededed]/12 dark:bg-[#232325]">
                   <td
                     colSpan={2 + visibleSessions.length}
-                    className="px-4 py-2.5 text-right text-xs text-slate-700 dark:text-slate-200"
+                    className="px-4 py-2.5 text-right text-xs text-[#525252] dark:text-[#ededed]"
                   >
                     Пропущено всего по группе (часы):
                   </td>
-                  <td className="sticky right-[108px] z-10 border-l-2 border-r border-slate-200 bg-sky-100/90 px-1.5 py-2.5 text-center font-mono text-sky-800 tabular-nums dark:border-slate-700 dark:bg-sky-950 dark:text-sky-200">
+                  <td className="sticky right-[108px] z-10 border-l-2 border-r border-[#171717]/10 bg-sky-100/90 px-1.5 py-2.5 text-center font-mono text-sky-800 tabular-nums dark:border-[#ededed]/12 dark:bg-sky-950 dark:text-sky-200">
                     {stats.totalExcused}
                   </td>
-                  <td className="sticky right-[54px] z-10 border-r border-slate-200 bg-rose-100/90 px-1.5 py-2.5 text-center font-mono text-rose-800 tabular-nums dark:border-slate-700 dark:bg-rose-950 dark:text-rose-200">
+                  <td className="sticky right-[54px] z-10 border-r border-[#171717]/10 bg-rose-100/90 px-1.5 py-2.5 text-center font-mono text-rose-800 tabular-nums dark:border-[#ededed]/12 dark:bg-rose-950 dark:text-rose-200">
                     {stats.totalUnexcused}
                   </td>
-                  <td className="sticky right-0 z-10 bg-indigo-100 px-1.5 py-2.5 text-center font-mono text-indigo-900 tabular-nums dark:bg-indigo-950 dark:text-indigo-200">
+                  <td className="sticky right-0 z-10 bg-[#2563eb]/10 px-1.5 py-2.5 text-center font-mono text-[#171717] tabular-nums dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
                     {stats.totalAll}
                   </td>
                 </tr>
@@ -530,44 +530,44 @@ export function AttendancePage() {
 
       {/* Legend & rules (clean modern version of the Google Sheet legend) */}
       <Card className="p-4">
-        <div className="mb-2.5 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <div className="mb-2.5 text-xs font-medium  text-[#6b6b70] dark:text-[#737373]">
           Условные обозначения
         </div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-800/60">
+          <div className="flex items-start gap-2 rounded-xl bg-[#f4f4f5] p-2.5 text-xs dark:bg-[#232325]">
             <Badge className={ATTENDANCE_META.B.className}>
-              <span className="font-mono font-bold">Б</span>
+              <span className="font-mono font-medium">Б</span>
             </Badge>
-            <span className="text-slate-600 dark:text-slate-300">
+            <span className="text-[#525252] dark:text-[#a1a1a6]">
               Больничный / визит к врачу по справке (уважительная).
             </span>
           </div>
-          <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-800/60">
+          <div className="flex items-start gap-2 rounded-xl bg-[#f4f4f5] p-2.5 text-xs dark:bg-[#232325]">
             <Badge className={ATTENDANCE_META.Z.className}>
-              <span className="font-mono font-bold">З</span>
+              <span className="font-mono font-medium">З</span>
             </Badge>
-            <span className="text-slate-600 dark:text-slate-300">
+            <span className="text-[#525252] dark:text-[#a1a1a6]">
               Заявление (уважительная). Не более 1–3 дней в месяц.
             </span>
           </div>
-          <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-800/60">
+          <div className="flex items-start gap-2 rounded-xl bg-[#f4f4f5] p-2.5 text-xs dark:bg-[#232325]">
             <Badge className={ATTENDANCE_META.N.className}>
-              <span className="font-mono font-bold">Н</span>
+              <span className="font-mono font-medium">Н</span>
             </Badge>
-            <span className="text-slate-600 dark:text-slate-300">
+            <span className="text-[#525252] dark:text-[#a1a1a6]">
               Пропуск без уважительной причины (неуважительная).
             </span>
           </div>
-          <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-800/60">
+          <div className="flex items-start gap-2 rounded-xl bg-[#f4f4f5] p-2.5 text-xs dark:bg-[#232325]">
             <Badge className={ATTENDANCE_META.O.className}>
-              <span className="font-mono font-bold">О</span>
+              <span className="font-mono font-medium">О</span>
             </Badge>
-            <span className="text-slate-600 dark:text-slate-300">
+            <span className="text-[#525252] dark:text-[#a1a1a6]">
               Объяснительная — учитывается как неуважительная (2 ч.).
             </span>
           </div>
         </div>
-        <p className="mt-2.5 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-2.5 text-[11px] text-[#737373] dark:text-[#6b6b70]">
           Опоздание более чем на 5 минут без предупреждения старосты переносится в журнал как{' '}
           <strong className="font-mono">Н</strong>. Пустая ячейка означает присутствие на паре.
         </p>
@@ -581,7 +581,7 @@ export function AttendancePage() {
       >
         <form onSubmit={(e) => void handleAddSessions(e)} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Дата
             </label>
             <input
@@ -595,7 +595,7 @@ export function AttendancePage() {
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Пары в этот день
               </label>
               <button
@@ -609,7 +609,7 @@ export function AttendancePage() {
                     },
                   ])
                 }
-                className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer dark:text-indigo-400"
+                className="text-xs font-semibold text-[#2563eb] hover:underline cursor-pointer dark:text-[#60a5fa]"
               >
                 + Ещё пару
               </button>
@@ -655,7 +655,7 @@ export function AttendancePage() {
                     <button
                       type="button"
                       onClick={() => setNewPairs((prev) => prev.filter((_, i) => i !== idx))}
-                      className="rounded-xl border border-slate-200 px-2.5 text-slate-400 hover:text-rose-500 cursor-pointer dark:border-slate-700"
+                      className="rounded-xl border border-[#171717]/10 px-2.5 text-[#737373] hover:text-rose-500 cursor-pointer dark:border-[#ededed]/12"
                       aria-label="Убрать пару"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -667,7 +667,7 @@ export function AttendancePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Общее примечание (необязательно)
             </label>
             <input

@@ -91,12 +91,12 @@ export function MaterialsPage() {
       {/* Search + filters */}
       <div className="grid gap-3 md:grid-cols-3">
         <div className="relative md:col-span-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#737373]" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск по названию..."
+            placeholder="Поиск"
             className={`${inputClass} pl-10`}
           />
         </div>
@@ -151,33 +151,33 @@ export function MaterialsPage() {
                     >
                       <FileText className="h-5 w-5" />
                     </div>
-                    <Badge className="border-slate-200 bg-slate-50 font-mono text-[10px] font-bold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <Badge className="border-[#171717]/10 bg-[#f4f4f5] font-mono text-[10px] font-medium text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
                       {mat.formatLabel}
                     </Badge>
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                    <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                    <span className="text-[11px] font-semibold text-[#2563eb] dark:text-[#60a5fa]">
                       {sub?.shortName ?? 'Предмет'}
                     </span>
-                    <span className="text-slate-300 dark:text-slate-600">·</span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-[#a1a1a6] dark:text-[#525252]">·</span>
+                    <span className="text-[11px] text-[#6b6b70] dark:text-[#737373]">
                       {catMeta.label}
                     </span>
                   </div>
 
-                  <h3 className="mt-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="mt-1.5 text-sm font-medium text-[#171717] dark:text-[#ededed]">
                     {mat.title}
                   </h3>
                   {mat.description && (
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-xs leading-relaxed text-[#6b6b70] dark:text-[#737373]">
                       {mat.description}
                     </p>
                   )}
                 </div>
 
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <div className="min-w-0 truncate text-[11px] text-slate-400">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#171717]/8 pt-3 dark:border-[#ededed]/8">
+                  <div className="min-w-0 truncate text-[11px] text-[#737373]">
                     {mat.addedBy} · {formatDateShort(mat.addedAt)}
                   </div>
                   <div className="flex items-center gap-1">
@@ -186,7 +186,7 @@ export function MaterialsPage() {
                         href={safeUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-950/70 dark:text-indigo-300"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#2563eb]/8 px-2.5 py-1.5 text-xs font-semibold text-[#1d4ed8] transition hover:bg-[#2563eb]/10 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]"
                       >
                         Открыть
                         <ExternalLink className="h-3 w-3" />
@@ -196,7 +196,7 @@ export function MaterialsPage() {
                       <button
                         type="button"
                         onClick={() => deleteMaterial(mat.id)}
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                        className="rounded-lg p-1.5 text-[#737373] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
                         aria-label="Удалить материал"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -218,7 +218,7 @@ export function MaterialsPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Название
             </label>
             <input
@@ -232,7 +232,7 @@ export function MaterialsPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Предмет
               </label>
               <select
@@ -248,7 +248,7 @@ export function MaterialsPage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Категория
               </label>
               <select
@@ -266,7 +266,7 @@ export function MaterialsPage() {
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Ссылка (Диск, GitHub, сайт)
               </label>
               <input
@@ -279,7 +279,7 @@ export function MaterialsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Формат
               </label>
               <input
@@ -292,7 +292,7 @@ export function MaterialsPage() {
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Краткое описание
             </label>
             <textarea

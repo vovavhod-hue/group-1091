@@ -161,7 +161,7 @@ export function SchedulePage() {
         actions={
           <>
             <button type="button" onClick={() => setShowBells(true)} className={btnSecondary}>
-              <Bell className="h-4 w-4 text-amber-500" />
+              <Bell className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" />
               Звонки
             </button>
             {canManage && (
@@ -171,7 +171,7 @@ export function SchedulePage() {
                   onClick={() => setReplaceModalOpen(true)}
                   className={btnSecondary}
                 >
-                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <AlertTriangle className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" />
                   Замена
                 </button>
                 <button type="button" onClick={() => openAddModal()} className={btnPrimary}>
@@ -188,7 +188,7 @@ export function SchedulePage() {
       {replacements.map((rep) => (
         <div
           key={rep.id}
-          className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-sm dark:border-amber-900/60 dark:bg-amber-950/35"
+          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 text-sm dark:border-amber-900/60 dark:bg-amber-950/35"
         >
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
@@ -200,7 +200,7 @@ export function SchedulePage() {
 
       {/* Controls: Parity + View mode */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
           {[
             { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Неч.' : 'Чёт.'})` },
             { id: 'odd' as const, label: 'Числитель' },
@@ -212,8 +212,8 @@ export function SchedulePage() {
               onClick={() => setParityFilter(tab.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 parityFilter === tab.id
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+                  ? 'bg-[#2563eb] text-white shadow-sm'
+                  : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-slate-100'
               }`}
             >
               {tab.label}
@@ -221,14 +221,14 @@ export function SchedulePage() {
           ))}
         </div>
 
-        <div className="inline-flex self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <div className="inline-flex self-start rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
           <button
             type="button"
             onClick={() => setViewMode('day')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               viewMode === 'day'
-                ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white'
-                : 'text-slate-500 dark:text-slate-400'
+                ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
+                : 'text-[#6b6b70] dark:text-[#737373]'
             }`}
           >
             <List className="h-3.5 w-3.5" />
@@ -239,8 +239,8 @@ export function SchedulePage() {
             onClick={() => setViewMode('week')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
               viewMode === 'week'
-                ? 'bg-slate-100 text-slate-900 dark:bg-slate-800 dark:text-white'
-                : 'text-slate-500 dark:text-slate-400'
+                ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
+                : 'text-[#6b6b70] dark:text-[#737373]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
@@ -262,20 +262,20 @@ export function SchedulePage() {
                   key={d.id}
                   type="button"
                   onClick={() => setSelectedDay(d.id)}
-                  className={`flex flex-col items-center rounded-2xl border py-2.5 text-center transition cursor-pointer ${
+                  className={`flex flex-col items-center rounded-xl border py-2.5 text-center transition cursor-pointer ${
                     active
-                      ? 'border-indigo-600 bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
-                      : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200'
+                      ? 'border-[#2563eb] bg-[#2563eb] text-white '
+                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#ededed]'
                   }`}
                 >
-                  <span className="text-xs font-bold sm:text-sm">{d.short}</span>
+                  <span className="text-xs font-medium sm:text-sm">{d.short}</span>
                   <span
                     className={`mt-0.5 text-[10px] ${
                       active
-                        ? 'text-indigo-100'
+                        ? 'text-white/85'
                         : isToday
-                          ? 'font-semibold text-indigo-600 dark:text-indigo-400'
-                          : 'text-slate-400'
+                          ? 'font-semibold text-[#2563eb] dark:text-[#60a5fa]'
+                          : 'text-[#737373]'
                     }`}
                   >
                     {count} {pluralizeRu(count, 'пара', 'пары', 'пар')}
@@ -289,7 +289,7 @@ export function SchedulePage() {
             <EmptyState
               icon={<Calendar className="h-6 w-6" />}
               title="На этот день пар нет"
-              description="Отличная возможность подтянуть лабораторные или передохнуть."
+              description="На выбранный день занятия не назначены"
               action={
                 canManage ? (
                   <button
@@ -316,52 +316,52 @@ export function SchedulePage() {
                       <div className={`w-1.5 shrink-0 ${colors.dot}`} />
                       <div className="flex flex-1 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                         <div className="flex items-start gap-4">
-                          <div className="flex w-20 shrink-0 flex-col rounded-xl bg-slate-50 px-2.5 py-2 text-center dark:bg-slate-800/70">
-                            <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                          <div className="flex w-20 shrink-0 flex-col rounded-xl bg-[#f4f4f5] px-2.5 py-2 text-center dark:bg-[#232325]">
+                            <span className="text-[10px] font-semibold  text-[#737373]">
                               {lesson.pairNumber} пара
                             </span>
-                            <span className="mt-0.5 font-mono text-sm font-bold text-slate-900 tabular-nums dark:text-white">
+                            <span className="mt-0.5 font-mono text-sm font-medium text-[#171717] tabular-nums dark:text-[#ededed]">
                               {slot?.start ?? '—'}
                             </span>
-                            <span className="font-mono text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                            <span className="font-mono text-[11px] text-[#6b6b70] tabular-nums dark:text-[#737373]">
                               {slot?.end ?? '—'}
                             </span>
                           </div>
 
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                              <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                                 {sub?.name ?? 'Предмет'}
                               </h3>
                               <Badge className={typeMeta.className}>{typeMeta.label}</Badge>
                               {lesson.parity !== 'both' && (
-                                <Badge className="border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
                                   {lesson.parity === 'odd' ? 'Числитель' : 'Знаменатель'}
                                 </Badge>
                               )}
                               {lesson.subgroup && (
-                                <Badge className="border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                <Badge className="border-[#2563eb]/20 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]">
                                   Подгруппа {lesson.subgroup}
                                 </Badge>
                               )}
                             </div>
 
-                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#525252] dark:text-[#737373]">
                               <span className="inline-flex items-center gap-1.5">
-                                <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                                <Building2 className="h-3.5 w-3.5 text-[#737373]" />
                                 {lesson.building}, ауд.{' '}
-                                <strong className="font-mono text-slate-800 dark:text-slate-200">
+                                <strong className="font-mono text-[#171717] dark:text-[#ededed]">
                                   {lesson.room}
                                 </strong>
                               </span>
                               <span className="inline-flex items-center gap-1.5">
-                                <User className="h-3.5 w-3.5 text-slate-400" />
+                                <User className="h-3.5 w-3.5 text-[#737373]" />
                                 {lesson.teacher}
                               </span>
                             </div>
 
                             {lesson.note && (
-                              <p className="mt-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                              <p className="mt-2 rounded-lg bg-[#f4f4f5] px-2.5 py-1.5 text-xs text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
                                 {lesson.note}
                               </p>
                             )}
@@ -373,7 +373,7 @@ export function SchedulePage() {
                             <button
                               type="button"
                               onClick={() => openEditModal(lesson)}
-                              className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-100 hover:text-indigo-600 cursor-pointer dark:border-slate-700 dark:hover:bg-slate-800"
+                              className="rounded-xl border border-[#171717]/10 p-2 text-[#6b6b70] transition hover:bg-[#f4f4f5] hover:text-[#2563eb] cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-[#232325]"
                               aria-label="Редактировать"
                             >
                               <Pencil className="h-4 w-4" />
@@ -381,7 +381,7 @@ export function SchedulePage() {
                             <button
                               type="button"
                               onClick={() => deleteScheduleEntry(lesson.id)}
-                              className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:border-slate-700 dark:hover:bg-rose-950/60"
+                              className="rounded-xl border border-[#171717]/10 p-2 text-[#6b6b70] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-rose-950/60"
                               aria-label="Удалить"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -403,14 +403,14 @@ export function SchedulePage() {
             const lessons = visibleLessons.filter((l) => l.dayOfWeek === d.id);
             return (
               <Card key={d.id} className="p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">{d.full}</h3>
-                  <span className="text-xs text-slate-400">
+                <div className="mb-3 flex items-center justify-between border-b border-[#171717]/8 pb-2.5 dark:border-[#ededed]/8">
+                  <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">{d.full}</h3>
+                  <span className="text-xs text-[#737373]">
                     {lessons.length} {pluralizeRu(lessons.length, 'пара', 'пары', 'пар')}
                   </span>
                 </div>
                 {lessons.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-400">Выходной</p>
+                  <p className="py-4 text-center text-xs text-[#737373]">Выходной</p>
                 ) : (
                   <div className="space-y-2">
                     {lessons.map((l) => {
@@ -420,20 +420,20 @@ export function SchedulePage() {
                       return (
                         <div
                           key={l.id}
-                          className="rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/45"
+                          className="rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 p-2.5 dark:border-[#ededed]/8 dark:bg-[#141415]"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] font-semibold text-indigo-600 tabular-nums dark:text-indigo-400">
+                            <span className="font-mono text-[11px] font-semibold text-[#2563eb] tabular-nums dark:text-[#60a5fa]">
                               {l.pairNumber} · {slot?.start}–{slot?.end}
                             </span>
                             <Badge className={`${typeMeta.className} px-1.5 py-0 text-[10px]`}>
                               {typeMeta.short}
                             </Badge>
                           </div>
-                          <div className="mt-1 text-xs font-bold text-slate-900 dark:text-white">
+                          <div className="mt-1 text-xs font-medium text-[#171717] dark:text-[#ededed]">
                             {sub?.name ?? 'Предмет'}
                           </div>
-                          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="mt-0.5 text-[11px] text-[#6b6b70] dark:text-[#737373]">
                             {l.building}, ауд. {l.room} · {l.teacher}
                           </div>
                         </div>
@@ -453,17 +453,17 @@ export function SchedulePage() {
           {data.bellSlots.map((slot) => (
             <div
               key={slot.number}
-              className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/60"
+              className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
             >
               <div className="flex items-center gap-3">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-100 font-mono text-xs font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563eb]/10 font-mono text-xs font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
                   {slot.number}
                 </span>
-                <span className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                <span className="font-mono text-sm font-semibold tabular-nums text-[#171717] dark:text-[#ededed]">
                   {slot.start} — {slot.end}
                 </span>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#737373]">
                 <Clock className="h-3.5 w-3.5" />
                 {slot.breakAfterMin > 0 ? `перемена ${slot.breakAfterMin} мин.` : 'конец дня'}
               </span>
@@ -481,7 +481,7 @@ export function SchedulePage() {
         <form onSubmit={handleSaveLesson} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 День недели
               </label>
               <select
@@ -497,7 +497,7 @@ export function SchedulePage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Номер пары
               </label>
               <select
@@ -515,7 +515,7 @@ export function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -537,7 +537,7 @@ export function SchedulePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Тип занятия
               </label>
               <select
@@ -552,7 +552,7 @@ export function SchedulePage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Неделя
               </label>
               <select
@@ -569,7 +569,7 @@ export function SchedulePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Корпус
               </label>
               <input
@@ -581,7 +581,7 @@ export function SchedulePage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Кабинет
               </label>
               <input
@@ -596,7 +596,7 @@ export function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Преподаватель
             </label>
             <input
@@ -608,7 +608,7 @@ export function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Примечание (необязательно)
             </label>
             <input
@@ -659,7 +659,7 @@ export function SchedulePage() {
       >
         <form onSubmit={handleSaveReplacement} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Заголовок
             </label>
             <input
@@ -672,7 +672,7 @@ export function SchedulePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Подробности
             </label>
             <textarea

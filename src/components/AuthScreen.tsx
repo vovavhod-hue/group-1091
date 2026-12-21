@@ -1,22 +1,14 @@
 import React, { useState } from 'react';
 import {
-  BookOpenCheck,
-  CalendarDays,
-  CheckCircle2,
   Eye,
   EyeOff,
-  GraduationCap,
-  ListOrdered,
   Loader2,
   Moon,
-  ShieldCheck,
   Sun,
-  UserCheck,
-  Users,
 } from 'lucide-react';
 import { DEFAULT_GROUP_ID } from '../config/groups';
 import { useApp } from '../context/AppContext';
-import { btnPrimary, inputClass } from './ui';
+import { BrandMark, btnAccent, inputClass } from './ui';
 
 export function AuthScreen() {
   const { login, register, groups, theme, toggleTheme } = useApp();
@@ -50,44 +42,23 @@ export function AuthScreen() {
     }
   };
 
-  const highlights = [
-    {
-      icon: CalendarDays,
-      title: 'Расписание и замены',
-      desc: 'Числитель / знаменатель, звонки и текущая пара в реальном времени',
-    },
-    {
-      icon: GraduationCap,
-      title: 'Оценки и калькулятор стипендии',
-      desc: 'Средний балл по предметам и прогноз, сколько «5» нужно до цели',
-    },
-    {
-      icon: UserCheck,
-      title: 'Журнал посещаемости',
-      desc: 'Отметки П / Н / У / О, подсчёт часов и статистика по группе',
-    },
-    {
-      icon: ListOrdered,
-      title: 'Домашка, очередь на лабы и опросы',
-      desc: 'Всё необходимое для учёбы в одном месте и прямо с телефона (PWA)',
-    },
+  const modules = [
+    { label: 'Расписание', meta: 'Числитель и знаменатель, звонки, замены' },
+    { label: 'Оценки', meta: 'Средний балл и расчёт стипендии' },
+    { label: 'Посещаемость', meta: 'Ведомость по дням: Б, З, Н и О' },
+    { label: 'Рабочий процесс', meta: 'ДЗ, очередь на лабы, материалы и опросы' },
   ];
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
-      <div className="pointer-events-none absolute -top-32 -left-32 h-96 w-96 rounded-full bg-indigo-500/12 blur-3xl dark:bg-indigo-500/20" />
-      <div className="pointer-events-none absolute -right-28 bottom-0 h-96 w-96 rounded-full bg-violet-500/12 blur-3xl dark:bg-violet-500/20" />
-
-      <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col lg:flex-row lg:items-center lg:gap-12 lg:px-8">
-        {/* Top bar (mobile) */}
-        <div className="flex items-center justify-between px-5 pt-5 lg:hidden">
+    <div className="min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
+      <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 py-6 lg:flex-row lg:items-center lg:gap-16 lg:px-8">
+        {/* Mobile header */}
+        <div className="mb-8 flex items-center justify-between lg:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25">
-              <GraduationCap className="h-5 w-5" />
-            </div>
+            <BrandMark className="h-8 w-8" />
             <div>
-              <div className="text-sm font-bold text-slate-900 dark:text-white">Учебный портал</div>
-              <div className="font-mono text-xs text-indigo-600 dark:text-indigo-400">
+              <div className="text-sm font-medium leading-none">Учебный портал</div>
+              <div className="mt-1 font-mono text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
                 {DEFAULT_GROUP_ID}
               </div>
             </div>
@@ -96,94 +67,80 @@ export function AuthScreen() {
             type="button"
             onClick={toggleTheme}
             aria-label="Переключить тему"
-            className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#171717]/10 bg-white text-[#525252] transition-colors hover:bg-[#f4f4f5] cursor-pointer dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#a1a1a6] dark:hover:bg-[#232325]"
           >
-            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4" strokeWidth={1.5} />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.5} />
+            )}
           </button>
         </div>
 
-        {/* Left hero (desktop) */}
-        <div className="hidden flex-1 flex-col justify-center py-12 lg:flex">
-          <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-600/25">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
-                Портал группы
-              </div>
-              <div className="font-mono text-sm font-semibold text-indigo-600 dark:text-indigo-400">
+        {/* Left column (desktop): quiet editorial overview */}
+        <div className="hidden flex-1 flex-col lg:flex">
+          <div className="flex items-center gap-3">
+            <BrandMark className="h-9 w-9" />
+            <div className="flex items-baseline gap-2.5">
+              <span className="text-base font-medium">Учебный портал</span>
+              <span className="font-mono text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
                 {DEFAULT_GROUP_ID}
-              </div>
+              </span>
             </div>
           </div>
 
-          <h1 className="max-w-xl text-4xl font-extrabold tracking-tight text-slate-900 xl:text-5xl dark:text-white">
-            Вся учёба группы в одном{' '}
-            <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-violet-400">
-              удобном месте
-            </span>
+          <h1 className="mt-10 max-w-md text-[36px] font-medium leading-[1.12] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+            Журнал, расписание и материалы группы
           </h1>
-          <p className="mt-4 max-w-lg text-base leading-relaxed text-slate-600 dark:text-slate-400">
-            Расписание с чередованием недель, электронный журнал оценок и посещаемости,
-            дедлайны, живая очередь на защиту лаб, база материалов и опросы — с единой облачной
-            базой данных.
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
+            Единый рабочий кабинет для студентов и старост. Данные хранятся в YDB Serverless в РФ и
+            доступны с любого устройства без VPN.
           </p>
 
-          <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            {highlights.map((item) => (
-              <div
-                key={item.title}
-                className="rounded-2xl border border-slate-200/80 bg-white/80 p-4 backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/70"
-              >
-                <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
-                  <item.icon className="h-4 w-4" />
-                </div>
-                <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                  {item.title}
-                </div>
-                <div className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  {item.desc}
-                </div>
+          <div className="mt-10 divide-y divide-[#171717]/8 border-t border-b border-[#171717]/8 dark:divide-[#ededed]/8 dark:border-[#ededed]/8">
+            {modules.map((item) => (
+              <div key={item.label} className="flex items-center justify-between gap-6 py-3">
+                <span className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                  {item.label}
+                </span>
+                <span className="text-xs text-[#6b6b70] dark:text-[#85858b]">{item.meta}</span>
               </div>
             ))}
           </div>
 
-          <div className="mt-6 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            <span>
-              После регистрации вы получаете роль «Студент». Роли старосты и зам. старосты выдаёт
-              администратор.
-            </span>
-          </div>
+          <p className="mt-6 text-xs text-[#6b6b70] dark:text-[#85858b]">
+            Новые пользователи получают роль «Студент». Старосту и зам. старосты назначает
+            администратор.
+          </p>
         </div>
 
-        {/* Right auth card */}
-        <div className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 lg:max-w-md lg:flex-none lg:px-0">
-          <div className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-xl shadow-slate-200/50 sm:p-7 dark:border-slate-800 dark:bg-slate-900 dark:shadow-none">
+        {/* Right column: calm graphite auth card */}
+        <div className="w-full lg:w-[392px] lg:shrink-0">
+          <div className="surface-card rounded-2xl p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
-                  {mode === 'register' ? 'Регистрация' : 'Вход в портал'}
+                <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                  {mode === 'register' ? 'Регистрация' : 'Вход'}
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  {mode === 'register'
-                    ? 'Создайте аккаунт и выберите свою группу'
-                    : 'Войдите по почте и паролю'}
+                <p className="mt-0.5 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                  {mode === 'register' ? 'Создайте профиль в группе' : 'Почта и пароль от портала'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Переключить тему"
-                className="hidden rounded-xl border border-slate-200 bg-slate-50 p-2 text-slate-600 transition hover:bg-slate-100 lg:inline-flex dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                className="hidden h-8 w-8 items-center justify-center rounded-lg border border-[#171717]/10 bg-transparent text-[#525252] transition-colors hover:bg-[#f4f4f5] cursor-pointer lg:flex dark:border-[#ededed]/10 dark:text-[#a1a1a6] dark:hover:bg-[#232325]"
               >
-                {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4" strokeWidth={1.5} />
+                ) : (
+                  <Moon className="h-4 w-4" strokeWidth={1.5} />
+                )}
               </button>
             </div>
 
-            {/* Mode tabs */}
-            <div className="mb-5 grid grid-cols-2 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+            <div className="mb-5 grid grid-cols-2 rounded-lg bg-[#f4f4f5] p-1 dark:bg-[#141415]">
               <button
                 type="button"
                 onClick={() => {
@@ -191,10 +148,10 @@ export function AuthScreen() {
                   setError(null);
                   setInfo(null);
                 }}
-                className={`rounded-lg py-2 text-sm font-semibold transition cursor-pointer ${
+                className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'login'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
+                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
                 }`}
               >
                 Вход
@@ -206,10 +163,10 @@ export function AuthScreen() {
                   setError(null);
                   setInfo(null);
                 }}
-                className={`rounded-lg py-2 text-sm font-semibold transition cursor-pointer ${
+                className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   mode === 'register'
-                    ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white'
-                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
+                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
                 }`}
               >
                 Регистрация
@@ -219,7 +176,7 @@ export function AuthScreen() {
             <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'register' && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                     Имя и фамилия
                   </label>
                   <input
@@ -227,7 +184,7 @@ export function AuthScreen() {
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Например: Иван Петров"
+                    placeholder="Иван Петров"
                     className={inputClass}
                     autoComplete="name"
                   />
@@ -235,7 +192,7 @@ export function AuthScreen() {
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                   Электронная почта
                 </label>
                 <input
@@ -251,29 +208,26 @@ export function AuthScreen() {
 
               {mode === 'register' && (
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Учебная группа
+                  <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                    Группа
                   </label>
-                  <div className="relative">
-                    <Users className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-indigo-500" />
-                    <select
-                      required
-                      value={groupId}
-                      onChange={(e) => setGroupId(e.target.value)}
-                      className={`${inputClass} pl-10 font-mono font-medium`}
-                    >
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    required
+                    value={groupId}
+                    onChange={(e) => setGroupId(e.target.value)}
+                    className={`${inputClass} font-mono`}
+                  >
+                    {groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                   Пароль
                 </label>
                 <div className="relative">
@@ -282,7 +236,7 @@ export function AuthScreen() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'Минимум 6 символов' : 'Введите пароль'}
+                    placeholder={mode === 'register' ? 'От 6 символов' : 'Пароль'}
                     className={`${inputClass} pr-10`}
                     autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                   />
@@ -290,48 +244,45 @@ export function AuthScreen() {
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                    ) : (
+                      <Eye className="h-4 w-4" strokeWidth={1.5} />
+                    )}
                   </button>
                 </div>
               </div>
 
               {error && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-300">
+                <div className="rounded-lg border border-[#dc2626]/25 bg-[#dc2626]/8 px-3 py-2 text-xs text-[#b91c1c] dark:border-[#e5484d]/30 dark:bg-[#e5484d]/12 dark:text-[#f87171]">
                   {error}
                 </div>
               )}
 
               {info && (
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300">
+                <div className="rounded-lg border border-[#16a34a]/25 bg-[#16a34a]/8 px-3 py-2 text-xs text-[#15803d] dark:border-[#4cc38a]/30 dark:bg-[#4cc38a]/12 dark:text-[#4cc38a]">
                   {info}
                 </div>
               )}
 
-              <button type="submit" disabled={submitting} className={`${btnPrimary} w-full`}>
+              <button type="submit" disabled={submitting} className={`${btnAccent} h-10 w-full`}>
                 {submitting ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Подождите...
+                    <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
+                    Выполняем...
                   </>
                 ) : mode === 'register' ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" />
-                    Создать аккаунт
-                  </>
+                  'Создать аккаунт'
                 ) : (
-                  <>
-                    <BookOpenCheck className="h-4 w-4" />
-                    Войти
-                  </>
+                  'Войти'
                 )}
               </button>
             </form>
 
-            <p className="mt-5 text-center text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
-              Роли «Староста» и «Зам. старосты» назначаются администратором группы после
-              регистрации.
+            <p className="mt-5 text-center text-xs text-[#6b6b70] dark:text-[#85858b]">
+              Роли старосты и зам. старосты выдаёт администратор
             </p>
           </div>
         </div>

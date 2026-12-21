@@ -273,7 +273,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     await deferredPrompt.prompt();
     const res = await deferredPrompt.userChoice;
-    if (res.outcome === 'accepted') notify('Приложение установлено на устройство!');
+    if (res.outcome === 'accepted') notify('Приложение установлено на устройство');
     setDeferredPrompt(null);
   }, [deferredPrompt, notify]);
 
@@ -622,7 +622,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return {
         ok: true,
-        info: 'Аккаунт создан! Подтвердите почту по ссылке из письма, после чего войдите во вкладке «Вход».',
+        info: 'Аккаунт создан. Подтвердите почту по ссылке из письма и войдите во вкладке «Вход».',
       };
     },
     [groups, loadFromSupabase, notify]

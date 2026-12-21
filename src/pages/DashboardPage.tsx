@@ -1,19 +1,10 @@
 import { useMemo } from 'react';
 import {
-  AlertTriangle,
   ArrowRight,
-  CalendarDays,
   CheckCircle2,
   Circle,
-  Clock,
-  GraduationCap,
-  ListOrdered,
-  Megaphone,
-  TrendingUp,
-  UserCheck,
-  Vote,
 } from 'lucide-react';
-import { DAYS_OF_WEEK, LESSON_TYPE_META, SUBJECT_COLORS } from '../config/groups';
+import { DAYS_OF_WEEK, LESSON_TYPE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import {
   avgTextClass,
@@ -51,7 +42,6 @@ export function DashboardPage() {
     [data.schedule, data.bellSlots, currentParity]
   );
 
-  // My student stats
   const myStudentId = currentUser?.id ?? data.students[0]?.id;
 
   const gradeStats = useMemo(() => {
@@ -83,10 +73,7 @@ export function DashboardPage() {
 
   const doneIds = data.homeworkDoneIds;
   const upcomingHomework = useMemo(
-    () =>
-      [...data.homework]
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
-        .slice(0, 4),
+    () => [...data.homework].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 4),
     [data.homework]
   );
 
@@ -94,65 +81,48 @@ export function DashboardPage() {
   const activePoll = data.polls.find((p) => !p.closed);
   const totalWaitingInQueues = data.labQueue.filter((q) => q.status !== 'done').length;
 
+  const dateTitle = now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const weekdayLabel = now.toLocaleDateString('ru-RU', { weekday: 'long' });
+
   return (
     <div className="animate-fade-in space-y-6">
-      {/* Greeting header */}
+      {/* Calm context header (no greeting exclamation) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-indigo-600 dark:text-indigo-400">
-            {new Date().toLocaleDateString('ru-RU', {
-              weekday: 'long',
-              day: 'numeric',
-              month: 'long',
-            })}{' '}
-            · {currentParity === 'odd' ? 'Нечётная (числитель)' : 'Чётная (знаменатель)'}
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
-            Привет, {currentUser?.name.split(' ')[0] ?? 'студент'}!
+          <h1 className="text-[28px] font-medium leading-tight tracking-[-0.02em] text-[#171717] sm:text-[32px] dark:text-[#ededed]">
+            {dateTitle}{' '}
+            <span className="font-normal text-[#6b6b70] dark:text-[#85858b]">{now.getFullYear()}</span>
           </h1>
+          <p className="mt-1 text-sm text-[#6b6b70] dark:text-[#85858b]">
+            {weekdayLabel.charAt(0).toUpperCase() + weekdayLabel.slice(1)} ·{' '}
+            {currentParity === 'odd' ? 'нечётная неделя (числитель)' : 'чётная неделя (знаменатель)'}
+          </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge className="border-slate-200 bg-white font-mono text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
-            {data.groupId}
-          </Badge>
-          <Badge className="border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
-            {data.semesterLabel}
-          </Badge>
+        <div className="flex items-center gap-3 text-xs text-[#6b6b70] dark:text-[#85858b]">
+          <span className="font-mono tabular-nums">{data.groupId}</span>
+          <span>·</span>
+          <span>{data.semesterLabel}</span>
         </div>
       </div>
 
-      {/* Replacement / pinned alert */}
+      {/* Quiet pinned announcement */}
       {pinnedAnnouncement && (
-        <div
-          className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
-            pinnedAnnouncement.kind === 'replacement'
-              ? 'border-amber-200 bg-amber-50/90 dark:border-amber-900/60 dark:bg-amber-950/35'
-              : pinnedAnnouncement.kind === 'urgent'
-                ? 'border-rose-200 bg-rose-50/90 dark:border-rose-900/60 dark:bg-rose-950/35'
-                : 'border-indigo-200 bg-indigo-50/80 dark:border-indigo-900/60 dark:bg-indigo-950/35'
-          }`}
-        >
+        <div className="surface-card flex flex-col gap-3 rounded-xl px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <div
-              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+            <span
+              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
                 pinnedAnnouncement.kind === 'replacement'
-                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'
+                  ? 'bg-[#d97706] dark:bg-[#e5a93c]'
                   : pinnedAnnouncement.kind === 'urgent'
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300'
-                    : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'
+                    ? 'bg-[#dc2626] dark:bg-[#e5484d]'
+                    : 'bg-[#2563eb] dark:bg-[#60a5fa]'
               }`}
-            >
-              {pinnedAnnouncement.kind === 'replacement' ? (
-                <AlertTriangle className="h-4 w-4" />
-              ) : (
-                <Megaphone className="h-4 w-4" />
-              )}
-            </div>
+            />
             <div>
-              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                 {pinnedAnnouncement.title}
               </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+              <p className="mt-0.5 text-xs leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
                 {pinnedAnnouncement.body}
               </p>
             </div>
@@ -160,36 +130,31 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => navigate('useful')}
-            className="inline-flex shrink-0 items-center gap-1 self-start rounded-xl bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm transition hover:bg-white cursor-pointer sm:self-center dark:bg-slate-900/70 dark:text-slate-100 dark:hover:bg-slate-900"
+            className="inline-flex shrink-0 items-center gap-1 self-start text-xs font-medium text-[#525252] transition-colors hover:text-[#171717] cursor-pointer sm:self-center dark:text-[#a1a1a6] dark:hover:text-[#ededed]"
           >
             Все новости
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
         </div>
       )}
 
-      {/* KPI snapshot grid */}
+      {/* Stat cards: pure numbers, label, comparison/context — no decorative icons */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <button
           type="button"
           onClick={() => navigate('grades')}
-          className="group text-left cursor-pointer"
+          className="text-left cursor-pointer"
         >
-          <Card className="h-full p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Средний балл
-              </span>
-              <GraduationCap className="h-4 w-4 text-indigo-500" />
-            </div>
+          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+            <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Средний балл</div>
             <div
-              className={`mt-2 font-mono text-2xl font-bold tabular-nums ${avgTextClass(
+              className={`mt-3 font-mono text-[28px] font-medium leading-none tabular-nums ${avgTextClass(
                 gradeStats.overall
               )}`}
             >
               {gradeStats.overall !== null ? gradeStats.overall.toFixed(2) : '—'}
             </div>
-            <div className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="mt-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
               {gradeStats.count} оценок в журнале
             </div>
           </Card>
@@ -198,20 +163,15 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('attendance')}
-          className="group text-left cursor-pointer"
+          className="text-left cursor-pointer"
         >
-          <Card className="h-full p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Посещаемость
-              </span>
-              <UserCheck className="h-4 w-4 text-emerald-500" />
-            </div>
-            <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+            <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Посещаемость</div>
+            <div className="mt-3 font-mono text-[28px] font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
               {attStats.pct}%
             </div>
-            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Пропущено: {attStats.missedHours} ч.
+            <div className="mt-2 text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
+              Пропущено {attStats.missedHours} ч. из {attStats.total * 2}
             </div>
           </Card>
         </button>
@@ -219,16 +179,11 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('grades')}
-          className="group text-left cursor-pointer"
+          className="text-left cursor-pointer"
         >
-          <Card className="h-full p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Стипендия
-              </span>
-              <TrendingUp className="h-4 w-4 text-sky-500" />
-            </div>
-            <div className={`mt-2 text-sm font-bold leading-snug ${gradeStats.scholarship.colorClass}`}>
+          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+            <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Стипендия</div>
+            <div className={`mt-3 text-lg font-medium leading-snug ${gradeStats.scholarship.colorClass}`}>
               {gradeStats.scholarship.tier === 'increased'
                 ? 'Повышенная'
                 : gradeStats.scholarship.tier === 'standard'
@@ -239,8 +194,8 @@ export function DashboardPage() {
                       ? 'Нет данных'
                       : 'Под угрозой'}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-              Открыть калькулятор →
+            <div className="mt-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
+              Открыть калькулятор
             </div>
           </Card>
         </button>
@@ -248,122 +203,111 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('queue')}
-          className="group text-left cursor-pointer"
+          className="text-left cursor-pointer"
         >
-          <Card className="h-full p-4 transition group-hover:border-indigo-300 dark:group-hover:border-indigo-700">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                Очередь на лабы
-              </span>
-              <ListOrdered className="h-4 w-4 text-violet-500" />
-            </div>
-            <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+            <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Очередь на лабы</div>
+            <div className="mt-3 font-mono text-[28px] font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
               {totalWaitingInQueues}
             </div>
-            <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="mt-2 text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
               {data.labTopics.length} активных защит
             </div>
           </Card>
         </button>
       </div>
 
-      {/* Main 2-column content */}
-      <div className="grid gap-5 lg:grid-cols-3">
-        {/* Today's schedule (spans 2 cols) */}
-        <Card className="p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-                <CalendarDays className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  Пары: {todayInfo?.full ?? 'Понедельник'}
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {liveStatus.state === 'in_progress'
-                    ? `Сейчас идёт пара · осталось ${liveStatus.minutesLeft} мин.`
-                    : liveStatus.state === 'break'
-                      ? `Перемена · следующая через ${liveStatus.minutesLeft} мин.`
-                      : liveStatus.state === 'before'
-                        ? `До первой пары ${liveStatus.minutesLeft} мин.`
-                        : liveStatus.state === 'after'
-                          ? 'На сегодня пары закончились'
-                          : 'Выходной — показан ближайший учебный день'}
-                </p>
-              </div>
+      {/* Main asymmetric layout: Schedule timeline (2/3) + Homework & Poll list (1/3) */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card className="p-5 lg:col-span-2 lg:p-6">
+          <div className="mb-5 flex items-baseline justify-between gap-3">
+            <div>
+              <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                {todayInfo?.full ?? 'Понедельник'}
+              </h2>
+              <p className="mt-0.5 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                {liveStatus.state === 'in_progress'
+                  ? `Идёт пара · осталось ${liveStatus.minutesLeft} мин`
+                  : liveStatus.state === 'break'
+                    ? `Перемена · следующая через ${liveStatus.minutesLeft} мин`
+                    : liveStatus.state === 'before'
+                      ? `До первой пары ${liveStatus.minutesLeft} мин`
+                      : liveStatus.state === 'after'
+                        ? 'На сегодня пары закончились'
+                        : 'Показан ближайший учебный день'}
+              </p>
             </div>
             <button
               type="button"
               onClick={() => navigate('schedule')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer dark:text-indigo-400"
+              className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[#525252] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#a1a1a6] dark:hover:text-[#ededed]"
             >
-              Всё расписание
-              <ArrowRight className="h-3.5 w-3.5" />
+              Расписание
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
           </div>
 
           {liveStatus.state === 'in_progress' && (
-            <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="mb-5 h-1 overflow-hidden rounded-full bg-[#171717]/8 dark:bg-[#ededed]/8">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all"
+                className="h-full rounded-full bg-[#2563eb] dark:bg-[#60a5fa]"
                 style={{ width: `${liveStatus.progressPct}%` }}
               />
             </div>
           )}
 
           {todayLessons.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              Сегодня пар нет — можно спокойно отдохнуть или закрыть домашку.
+            <p className="py-10 text-center text-sm text-[#6b6b70] dark:text-[#85858b]">
+              На этот день пар нет
             </p>
           ) : (
-            <div className="space-y-2.5">
+            <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
               {todayLessons.map((lesson) => {
                 const sub = subjectMap[lesson.subjectId];
                 const slot = data.bellSlots.find((b) => b.number === lesson.pairNumber);
-                const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
                 const typeMeta = LESSON_TYPE_META[lesson.type];
                 const isCurrent = liveStatus.currentEntry?.id === lesson.id;
 
                 return (
                   <div
                     key={lesson.id}
-                    className={`flex items-center gap-3.5 rounded-2xl border p-3.5 transition ${
-                      isCurrent
-                        ? 'border-indigo-300 bg-indigo-50/60 dark:border-indigo-700 dark:bg-indigo-950/35'
-                        : 'border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/40'
+                    className={`flex items-center gap-4 py-3.5 transition-colors first:pt-0 last:pb-0 ${
+                      isCurrent ? 'rounded-lg bg-[#2563eb]/[0.05] px-3 -mx-3 dark:bg-[#60a5fa]/[0.08]' : ''
                     }`}
                   >
-                    <div className="w-16 shrink-0 text-center">
-                      <div className="font-mono text-xs font-bold text-slate-900 tabular-nums dark:text-white">
+                    <div className="w-16 shrink-0 font-mono tabular-nums">
+                      <div className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                         {slot?.start ?? '—'}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                         {slot?.end ?? '—'}
                       </div>
                     </div>
 
-                    <div className={`h-10 w-1 shrink-0 rounded-full ${colors.dot}`} />
-
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                        {isCurrent && (
+                          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2563eb] dark:bg-[#60a5fa]" />
+                        )}
+                        <span className="truncate text-sm font-medium text-[#171717] dark:text-[#ededed]">
                           {sub?.name ?? 'Предмет'}
                         </span>
                         <Badge className={typeMeta.className}>{typeMeta.short}</Badge>
-                        {isCurrent && (
-                          <Badge className="border-indigo-300 bg-indigo-600 text-white">
-                            <Clock className="h-3 w-3" /> Сейчас
-                          </Badge>
-                        )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
                         <span>
                           {lesson.building}, ауд. {lesson.room}
                         </span>
+                        <span>·</span>
                         <span>{lesson.teacher}</span>
                       </div>
                     </div>
+
+                    {isCurrent && (
+                      <span className="hidden shrink-0 font-mono text-xs font-medium text-[#2563eb] sm:inline dark:text-[#60a5fa]">
+                        Идёт
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -371,87 +315,97 @@ export function DashboardPage() {
           )}
         </Card>
 
-        {/* Right column: Homework + Quick Poll */}
-        <div className="space-y-5">
+        <div className="space-y-4">
           <Card className="p-5">
-            <div className="mb-3.5 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            <div className="mb-4 flex items-baseline justify-between">
+              <h2 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                 Ближайшее ДЗ
               </h2>
               <button
                 type="button"
                 onClick={() => navigate('homework')}
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer dark:text-indigo-400"
+                className="text-xs text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
               >
-                Все →
+                Все
               </button>
             </div>
-            <div className="space-y-2.5">
-              {upcomingHomework.map((hw) => {
-                const done = doneIds.includes(hw.id);
-                const sub = subjectMap[hw.subjectId];
-                const due = formatDueLabel(hw.dueDate);
-                return (
-                  <button
-                    key={hw.id}
-                    type="button"
-                    onClick={() => toggleHomeworkDone(hw.id)}
-                    className="flex w-full items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5 text-left transition hover:border-indigo-200 cursor-pointer dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-indigo-800"
-                  >
-                    {done ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
-                    ) : (
-                      <Circle className="mt-0.5 h-4 w-4 shrink-0 text-slate-300 dark:text-slate-600" />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`truncate text-xs font-semibold ${
-                          done
-                            ? 'text-slate-400 line-through dark:text-slate-500'
-                            : 'text-slate-800 dark:text-slate-100'
-                        }`}
-                      >
-                        {hw.title}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-2 text-[11px]">
-                        <span className="text-slate-500 dark:text-slate-400">
-                          {sub?.shortName ?? 'Предмет'}
-                        </span>
-                        <span
-                          className={
-                            due.overdue
-                              ? 'font-medium text-rose-600 dark:text-rose-400'
-                              : due.urgent
-                                ? 'font-medium text-amber-600 dark:text-amber-400'
-                                : 'text-slate-400'
-                          }
+
+            {upcomingHomework.length === 0 ? (
+              <p className="py-4 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                Заданий пока нет
+              </p>
+            ) : (
+              <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
+                {upcomingHomework.map((hw) => {
+                  const done = doneIds.includes(hw.id);
+                  const sub = subjectMap[hw.subjectId];
+                  const due = formatDueLabel(hw.dueDate);
+                  return (
+                    <button
+                      key={hw.id}
+                      type="button"
+                      onClick={() => void toggleHomeworkDone(hw.id)}
+                      className="flex w-full items-start gap-2.5 py-2.5 text-left transition-colors first:pt-0 last:pb-0 cursor-pointer"
+                    >
+                      {done ? (
+                        <CheckCircle2
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#16a34a] dark:text-[#4cc38a]"
+                          strokeWidth={1.5}
+                        />
+                      ) : (
+                        <Circle
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#a1a1a6] dark:text-[#525252]"
+                          strokeWidth={1.5}
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={`truncate text-sm ${
+                            done
+                              ? 'text-[#6b6b70] line-through dark:text-[#85858b]'
+                              : 'text-[#171717] dark:text-[#ededed]'
+                          }`}
                         >
-                          {due.text}
-                        </span>
+                          {hw.title}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                          <span>{sub?.shortName ?? 'Предмет'}</span>
+                          <span>·</span>
+                          <span
+                            className={
+                              due.overdue
+                                ? 'text-[#dc2626] dark:text-[#e5484d]'
+                                : due.urgent
+                                  ? 'text-[#d97706] dark:text-[#e5a93c]'
+                                  : ''
+                            }
+                          >
+                            {due.text}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Card>
 
           {activePoll && (
             <Card className="p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Vote className="h-4 w-4 text-indigo-500" />
-                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">Опрос группы</h2>
-                </div>
+              <div className="mb-3 flex items-baseline justify-between">
+                <h2 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                  Активный опрос
+                </h2>
                 <button
                   type="button"
                   onClick={() => navigate('useful')}
-                  className="text-xs font-semibold text-indigo-600 cursor-pointer dark:text-indigo-400"
+                  className="text-xs text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
                 >
-                  Все →
+                  Все
                 </button>
               </div>
-              <p className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <p className="mb-3 text-sm text-[#171717] dark:text-[#ededed]">
                 {activePoll.question}
               </p>
               <div className="space-y-2">
@@ -461,26 +415,27 @@ export function DashboardPage() {
                     0
                   );
                   return activePoll.options.map((opt) => {
-                    const pct = totalVotes > 0 ? Math.round((opt.voterIds.length / totalVotes) * 100) : 0;
+                    const pct =
+                      totalVotes > 0 ? Math.round((opt.voterIds.length / totalVotes) * 100) : 0;
                     const voted = currentUser ? opt.voterIds.includes(currentUser.id) : false;
                     return (
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => votePoll(activePoll.id, opt.id)}
-                        className={`relative w-full overflow-hidden rounded-xl border px-3 py-2 text-left text-xs transition cursor-pointer ${
+                        onClick={() => void votePoll(activePoll.id, opt.id)}
+                        className={`relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                           voted
-                            ? 'border-indigo-400 bg-indigo-50/70 font-semibold text-indigo-900 dark:border-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-100'
-                            : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-200'
+                            ? 'border-[#2563eb]/40 bg-[#2563eb]/6 font-medium text-[#171717] dark:border-[#60a5fa]/40 dark:bg-[#60a5fa]/10 dark:text-[#ededed]'
+                            : 'border-[#171717]/10 bg-[#fafafa] text-[#525252] hover:border-[#171717]/20 dark:border-[#ededed]/10 dark:bg-[#141415] dark:text-[#a1a1a6] dark:hover:border-[#ededed]/20'
                         }`}
                       >
                         <div
-                          className="absolute inset-y-0 left-0 bg-indigo-500/12 transition-all dark:bg-indigo-400/20"
+                          className="absolute inset-y-0 left-0 bg-[#2563eb]/10 dark:bg-[#60a5fa]/15"
                           style={{ width: `${pct}%` }}
                         />
                         <div className="relative flex items-center justify-between gap-2">
                           <span className="truncate">{opt.text}</span>
-                          <span className="font-mono text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                          <span className="font-mono tabular-nums text-[#6b6b70] dark:text-[#85858b]">
                             {pct}%
                           </span>
                         </div>

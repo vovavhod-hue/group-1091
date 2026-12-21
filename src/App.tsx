@@ -1,6 +1,7 @@
-import { GraduationCap, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { Layout } from './components/Layout';
+import { BrandMark } from './components/ui';
 import { AppProvider, useApp } from './context/AppContext';
 import { AttendancePage } from './pages/AttendancePage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -17,13 +18,11 @@ function AppShell() {
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600 dark:bg-slate-950 dark:text-slate-300">
-        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
-          <GraduationCap className="h-6 w-6" />
-        </div>
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <Loader2 className="h-4 w-4 animate-spin text-indigo-500" />
-          Загружаем портал...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#fafafa] text-[#525252] dark:bg-[#141415] dark:text-[#a1a1a6]">
+        <BrandMark className="h-10 w-10" />
+        <div className="flex items-center gap-2 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
+          Загрузка
         </div>
       </div>
     );

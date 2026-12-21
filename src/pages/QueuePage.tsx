@@ -108,10 +108,10 @@ export function QueuePage() {
               key={topic.id}
               type="button"
               onClick={() => setSelectedTopicId(topic.id)}
-              className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+              className={`rounded-xl border p-4 text-left transition cursor-pointer ${
                 active
-                  ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/30 dark:border-indigo-600 dark:bg-indigo-950/40'
-                  : 'border-slate-200 bg-white hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900'
+                  ? 'border-[#2563eb]/50 bg-[#2563eb]/6 ring-1 ring-[#2563eb]/20 dark:border-[#2563eb] dark:bg-[#60a5fa]/10'
+                  : 'border-[#171717]/10 bg-white hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -121,15 +121,15 @@ export function QueuePage() {
                   <span className={`h-2 w-2 rounded-full ${colors.dot}`} />
                   {sub?.shortName ?? 'Предмет'}
                 </span>
-                <Badge className="border-slate-200 bg-white text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <Badge className="border-[#171717]/10 bg-white text-[#525252] tabular-nums dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]">
                   {queueCount} в очереди
                 </Badge>
               </div>
-              <div className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
+              <div className="mt-2 text-sm font-medium text-[#171717] dark:text-[#ededed]">
                 {topic.title}
               </div>
               {topic.dueNote && (
-                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <div className="mt-1 text-xs text-[#6b6b70] dark:text-[#737373]">
                   {topic.dueNote}
                 </div>
               )}
@@ -144,10 +144,10 @@ export function QueuePage() {
           <Card className="p-5 lg:col-span-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                   {activeTopic.title}
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                   Сейчас защищается: {currentEntry ? currentEntry.studentName : 'никто'}
                 </p>
               </div>
@@ -164,12 +164,12 @@ export function QueuePage() {
             </div>
 
             {currentEntry && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-800/80 dark:bg-emerald-950/35">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 dark:border-emerald-800/80 dark:bg-emerald-950/35">
                 <div>
                   <Badge className="border-emerald-300 bg-emerald-600 text-white">
                     Сейчас у преподавателя
                   </Badge>
-                  <div className="mt-2 text-base font-bold text-emerald-950 dark:text-emerald-100">
+                  <div className="mt-2 text-base font-medium text-emerald-950 dark:text-emerald-100">
                     {currentEntry.studentName}
                   </div>
                   {currentEntry.comment && (
@@ -195,7 +195,7 @@ export function QueuePage() {
               <EmptyState
                 icon={<ListOrdered className="h-6 w-6" />}
                 title="Очередь пока пуста"
-                description="Будьте первым, кто запишется на защиту этой работы!"
+                description="Можно записаться первым"
               />
             ) : (
               <div className="space-y-2">
@@ -204,34 +204,34 @@ export function QueuePage() {
                   return (
                     <div
                       key={entry.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
+                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
                         isMine
-                          ? 'border-indigo-300 bg-indigo-50/60 dark:border-indigo-700 dark:bg-indigo-950/35'
-                          : 'border-slate-100 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-800/40'
+                          ? 'border-[#2563eb]/35 bg-[#2563eb]/6 dark:border-[#60a5fa]/35 dark:bg-[#60a5fa]/8'
+                          : 'border-[#171717]/8 bg-[#fafafa] dark:border-[#ededed]/8 dark:bg-[#141415]'
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white font-mono text-sm font-bold text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-400">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white font-mono text-sm font-medium text-[#2563eb] shadow-sm dark:bg-[#19191b] dark:text-[#60a5fa]">
                           {idx + 1}
                         </span>
                         <div>
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                          <div className="text-sm font-semibold text-[#171717] dark:text-[#ededed]">
                             {entry.studentName}
                             {isMine && (
-                              <span className="ml-2 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                              <span className="ml-2 text-xs font-medium text-[#2563eb] dark:text-[#60a5fa]">
                                 (Вы)
                               </span>
                             )}
                           </div>
                           {entry.comment && (
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                            <div className="text-xs text-[#6b6b70] dark:text-[#737373]">
                               {entry.comment}
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="hidden text-xs text-slate-400 sm:inline">
+                        <span className="hidden text-xs text-[#737373] sm:inline">
                           {new Date(entry.joinedAt).toLocaleTimeString('ru-RU', {
                             hour: '2-digit',
                             minute: '2-digit',
@@ -241,7 +241,7 @@ export function QueuePage() {
                           <button
                             type="button"
                             onClick={() => leaveLabQueue(entry.id)}
-                            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                            className="rounded-lg p-1.5 text-[#737373] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
                             aria-label="Удалить из очереди"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -255,8 +255,8 @@ export function QueuePage() {
             )}
 
             {doneEntries.length > 0 && (
-              <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-                <div className="mb-2 text-xs font-semibold text-slate-400">
+              <div className="mt-5 border-t border-[#171717]/8 pt-4 dark:border-[#ededed]/8">
+                <div className="mb-2 text-xs font-semibold text-[#737373]">
                   Уже защитили ({doneEntries.length})
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -276,16 +276,16 @@ export function QueuePage() {
 
           {/* Join queue card */}
           <Card className="p-5">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Ваша запись</h3>
+            <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">Ваша запись</h3>
             {myActiveEntry ? (
               <div className="mt-3 space-y-3">
-                <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-800 dark:bg-indigo-950/40">
-                  <div className="text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                <div className="rounded-xl border border-[#2563eb]/20 bg-[#2563eb]/6 p-4 dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/10">
+                  <div className="text-xs font-medium text-[#2563eb] dark:text-[#60a5fa]">
                     Статус
                   </div>
-                  <div className="mt-1 text-base font-bold text-indigo-950 dark:text-indigo-100">
+                  <div className="mt-1 text-base font-medium text-[#171717] dark:text-white/85">
                     {myActiveEntry.status === 'current'
-                      ? 'Ваша очередь сейчас!'
+                      ? 'Ваша очередь'
                       : `Позиция №${
                           waitingEntries.findIndex((w) => w.id === myActiveEntry.id) + 1
                         } в ожидании`}
@@ -301,9 +301,9 @@ export function QueuePage() {
               </div>
             ) : (
               <form onSubmit={handleJoin} className="mt-3 space-y-3">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                   Встаньте в конец очереди под именем{' '}
-                  <strong className="text-slate-700 dark:text-slate-200">
+                  <strong className="text-[#525252] dark:text-[#ededed]">
                     {currentUser?.name}
                   </strong>
                   .
@@ -333,7 +333,7 @@ export function QueuePage() {
       >
         <form onSubmit={handleCreateTopic} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -349,7 +349,7 @@ export function QueuePage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Название работы
             </label>
             <input
@@ -362,7 +362,7 @@ export function QueuePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Когда защита (необязательно)
             </label>
             <input

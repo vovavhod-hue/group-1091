@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grouphub-1091-v1';
+const CACHE_NAME = 'grouphub-1091-v2';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
 
 self.addEventListener('install', (event) => {

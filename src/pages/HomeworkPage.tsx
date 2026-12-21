@@ -96,7 +96,7 @@ export function HomeworkPage() {
     low: {
       label: 'Не срочно',
       className:
-        'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+        'border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]',
     },
   };
 
@@ -120,15 +120,15 @@ export function HomeworkPage() {
 
       {/* Progress bar */}
       <Card className="p-4">
-        <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+        <div className="mb-2 flex items-center justify-between text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
           <span>Личный прогресс по текущим заданиям</span>
-          <span className="font-mono font-bold tabular-nums text-indigo-600 dark:text-indigo-400">
+          <span className="font-mono font-medium tabular-nums text-[#2563eb] dark:text-[#60a5fa]">
             {pct}%
           </span>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="h-2 overflow-hidden rounded-full bg-[#f4f4f5] dark:bg-[#232325]">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300"
+            className="h-full rounded-full bg-[#2563eb] dark:bg-[#60a5fa] transition-colors"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -136,7 +136,7 @@ export function HomeworkPage() {
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+        <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
           {[
             { id: 'all' as const, label: 'Все' },
             { id: 'pending' as const, label: 'Осталось' },
@@ -148,8 +148,8 @@ export function HomeworkPage() {
               onClick={() => setStatusFilter(t.id)}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 statusFilter === t.id
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-slate-600 dark:text-slate-400'
+                  ? 'bg-[#2563eb] text-white'
+                  : 'text-[#525252] dark:text-[#737373]'
               }`}
             >
               {t.label}
@@ -176,7 +176,7 @@ export function HomeworkPage() {
         <EmptyState
           icon={<ClipboardCheck className="h-6 w-6" />}
           title="Заданий не найдено"
-          description="По этому фильтру домашки нет — можно передохнуть!"
+          description="По выбранному фильтру заданий нет"
         />
       ) : (
         <div className="space-y-3">
@@ -202,7 +202,7 @@ export function HomeworkPage() {
                     {done ? (
                       <CheckCircle2 className="h-6 w-6 text-emerald-500" />
                     ) : (
-                      <Circle className="h-6 w-6 text-slate-300 transition hover:text-indigo-500 dark:text-slate-600" />
+                      <Circle className="h-6 w-6 text-[#a1a1a6] transition hover:text-[#2563eb] dark:text-[#525252]" />
                     )}
                   </button>
 
@@ -225,7 +225,7 @@ export function HomeworkPage() {
                               ? 'text-rose-600 dark:text-rose-400'
                               : due.urgent
                                 ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-slate-500 dark:text-slate-400'
+                                : 'text-[#6b6b70] dark:text-[#737373]'
                         }`}
                       >
                         {done ? 'Выполнено' : due.text}
@@ -233,28 +233,28 @@ export function HomeworkPage() {
                     </div>
 
                     <h3
-                      className={`mt-2 text-base font-bold ${
+                      className={`mt-2 text-base font-medium ${
                         done
-                          ? 'text-slate-400 line-through dark:text-slate-500'
-                          : 'text-slate-900 dark:text-white'
+                          ? 'text-[#737373] line-through dark:text-[#6b6b70]'
+                          : 'text-[#171717] dark:text-[#ededed]'
                       }`}
                     >
                       {hw.title}
                     </h3>
                     {hw.description && (
-                      <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                      <p className="mt-1 text-sm leading-relaxed text-[#525252] dark:text-[#737373]">
                         {hw.description}
                       </p>
                     )}
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-[#737373]">
                         {safeUrl && (
                           <a
                             href={safeUrl}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                            className="inline-flex items-center gap-1 font-semibold text-[#2563eb] hover:underline dark:text-[#60a5fa]"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />
                             {hw.linkLabel || 'Открыть ссылку'}
@@ -267,7 +267,7 @@ export function HomeworkPage() {
                         <button
                           type="button"
                           onClick={() => deleteHomework(hw.id)}
-                          className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                          className="rounded-lg p-1.5 text-[#737373] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
                           aria-label="Удалить задание"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -290,7 +290,7 @@ export function HomeworkPage() {
       >
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -306,7 +306,7 @@ export function HomeworkPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Что задали
             </label>
             <input
@@ -319,7 +319,7 @@ export function HomeworkPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Подробности
             </label>
             <textarea
@@ -332,7 +332,7 @@ export function HomeworkPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Срок сдачи
               </label>
               <input
@@ -344,7 +344,7 @@ export function HomeworkPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Приоритет
               </label>
               <select
@@ -360,7 +360,7 @@ export function HomeworkPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Ссылка (необязательно)
               </label>
               <input
@@ -372,7 +372,7 @@ export function HomeworkPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Подпись ссылки
               </label>
               <input

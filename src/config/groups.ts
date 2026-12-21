@@ -1,8 +1,5 @@
 import { BellSlot, GroupOption, UserRole } from '../types';
 
-/**
- * Резервный список групп (актуальный список всегда загружается из таблицы `public.groups` в Supabase).
- */
 export const AVAILABLE_GROUPS: GroupOption[] = [
   {
     id: '24290907/1091',
@@ -20,26 +17,26 @@ export const ROLE_META: Record<
   admin: {
     label: 'Администратор',
     badgeClass:
-      'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300',
-    description: 'Полный доступ + выдача ролей и создание групп',
+      'border-[#2563eb]/25 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]',
+    description: 'Полный доступ, выдача ролей и добавление групп',
   },
   starosta: {
     label: 'Староста',
     badgeClass:
-      'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300',
-    description: 'Управление расписанием, оценками, явкой, ДЗ и очередями',
+      'border-[#171717]/15 bg-[#f4f4f5] text-[#171717] dark:border-[#ededed]/15 dark:bg-[#232325] dark:text-[#ededed]',
+    description: 'Управление расписанием, оценками, посещаемостью, ДЗ и очередями',
   },
   deputy: {
     label: 'Зам. старосты',
     badgeClass:
-      'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300',
+      'border-[#171717]/12 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]',
     description: 'Помощник старосты: те же права управления журналом и ДЗ',
   },
   student: {
     label: 'Студент',
     badgeClass:
-      'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    description: 'Просмотр расписания и журнала, ДЗ, очередь, материалы, опросы',
+      'border-[#171717]/10 bg-transparent text-[#6b6b70] dark:border-[#ededed]/10 dark:text-[#85858b]',
+    description: 'Просмотр расписания и журнала, ДЗ, очередь, материалы и опросы',
   },
 };
 
@@ -70,53 +67,53 @@ export const SUBJECT_COLORS: Record<
   { bg: string; text: string; border: string; dot: string; solid: string }
 > = {
   indigo: {
-    bg: 'bg-indigo-50 dark:bg-indigo-950/50',
-    text: 'text-indigo-700 dark:text-indigo-300',
-    border: 'border-indigo-200 dark:border-indigo-800/70',
-    dot: 'bg-indigo-500',
-    solid: 'bg-indigo-600 text-white',
+    bg: 'bg-[#2563eb]/8 dark:bg-[#60a5fa]/12',
+    text: 'text-[#1d4ed8] dark:text-[#93c5fd]',
+    border: 'border-[#2563eb]/20 dark:border-[#60a5fa]/25',
+    dot: 'bg-[#2563eb] dark:bg-[#60a5fa]',
+    solid: 'bg-[#2563eb] text-white',
   },
   emerald: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950/50',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    border: 'border-emerald-200 dark:border-emerald-800/70',
-    dot: 'bg-emerald-500',
-    solid: 'bg-emerald-600 text-white',
+    bg: 'bg-[#16a34a]/8 dark:bg-[#4cc38a]/12',
+    text: 'text-[#15803d] dark:text-[#4cc38a]',
+    border: 'border-[#16a34a]/20 dark:border-[#4cc38a]/25',
+    dot: 'bg-[#16a34a] dark:bg-[#4cc38a]',
+    solid: 'bg-[#16a34a] text-white',
   },
   sky: {
-    bg: 'bg-sky-50 dark:bg-sky-950/50',
-    text: 'text-sky-700 dark:text-sky-300',
-    border: 'border-sky-200 dark:border-sky-800/70',
-    dot: 'bg-sky-500',
-    solid: 'bg-sky-600 text-white',
+    bg: 'bg-[#0284c7]/8 dark:bg-[#38bdf8]/12',
+    text: 'text-[#0369a1] dark:text-[#7dd3fc]',
+    border: 'border-[#0284c7]/20 dark:border-[#38bdf8]/25',
+    dot: 'bg-[#0284c7] dark:bg-[#38bdf8]',
+    solid: 'bg-[#0284c7] text-white',
   },
   violet: {
-    bg: 'bg-violet-50 dark:bg-violet-950/50',
-    text: 'text-violet-700 dark:text-violet-300',
-    border: 'border-violet-200 dark:border-violet-800/70',
-    dot: 'bg-violet-500',
-    solid: 'bg-violet-600 text-white',
+    bg: 'bg-[#525252]/8 dark:bg-[#a1a1a6]/12',
+    text: 'text-[#404040] dark:text-[#d4d4d8]',
+    border: 'border-[#525252]/20 dark:border-[#a1a1a6]/25',
+    dot: 'bg-[#525252] dark:bg-[#a1a1a6]',
+    solid: 'bg-[#525252] text-white',
   },
   amber: {
-    bg: 'bg-amber-50 dark:bg-amber-950/50',
-    text: 'text-amber-700 dark:text-amber-300',
-    border: 'border-amber-200 dark:border-amber-800/70',
-    dot: 'bg-amber-500',
-    solid: 'bg-amber-600 text-white',
+    bg: 'bg-[#d97706]/8 dark:bg-[#e5a93c]/12',
+    text: 'text-[#b45309] dark:text-[#f0c060]',
+    border: 'border-[#d97706]/20 dark:border-[#e5a93c]/25',
+    dot: 'bg-[#d97706] dark:bg-[#e5a93c]',
+    solid: 'bg-[#d97706] text-white',
   },
   rose: {
-    bg: 'bg-rose-50 dark:bg-rose-950/50',
-    text: 'text-rose-700 dark:text-rose-300',
-    border: 'border-rose-200 dark:border-rose-800/70',
-    dot: 'bg-rose-500',
-    solid: 'bg-rose-600 text-white',
+    bg: 'bg-[#dc2626]/8 dark:bg-[#e5484d]/12',
+    text: 'text-[#b91c1c] dark:text-[#f87171]',
+    border: 'border-[#dc2626]/20 dark:border-[#e5484d]/25',
+    dot: 'bg-[#dc2626] dark:bg-[#e5484d]',
+    solid: 'bg-[#dc2626] text-white',
   },
   teal: {
-    bg: 'bg-teal-50 dark:bg-teal-950/50',
-    text: 'text-teal-700 dark:text-teal-300',
-    border: 'border-teal-200 dark:border-teal-800/70',
-    dot: 'bg-teal-500',
-    solid: 'bg-teal-600 text-white',
+    bg: 'bg-[#0d9488]/8 dark:bg-[#2dd4bf]/12',
+    text: 'text-[#0f766e] dark:text-[#5eead4]',
+    border: 'border-[#0d9488]/20 dark:border-[#2dd4bf]/25',
+    dot: 'bg-[#0d9488] dark:bg-[#2dd4bf]',
+    solid: 'bg-[#0d9488] text-white',
   },
 };
 
@@ -125,25 +122,25 @@ export const LESSON_TYPE_META = {
     label: 'Лекция',
     short: 'Лек',
     className:
-      'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800',
+      'border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/10 dark:bg-[#232325] dark:text-[#a1a1a6]',
   },
   practice: {
     label: 'Практика',
     short: 'Пр',
     className:
-      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+      'border-[#16a34a]/22 bg-[#16a34a]/8 text-[#15803d] dark:border-[#4cc38a]/25 dark:bg-[#4cc38a]/12 dark:text-[#4cc38a]',
   },
   lab: {
     label: 'Лабораторная',
     short: 'Лаб',
     className:
-      'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800',
+      'border-[#2563eb]/22 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/25 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]',
   },
   exam: {
     label: 'Зачёт / Экз',
     short: 'Экз',
     className:
-      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+      'border-[#dc2626]/22 bg-[#dc2626]/8 text-[#b91c1c] dark:border-[#e5484d]/25 dark:bg-[#e5484d]/12 dark:text-[#f87171]',
   },
 } as const;
 
@@ -153,7 +150,7 @@ export const ATTENDANCE_META = {
     short: '',
     category: 'present' as const,
     className:
-      'border-transparent bg-transparent text-slate-300 hover:border-slate-200 hover:bg-slate-50 dark:text-slate-600 dark:hover:border-slate-700 dark:hover:bg-slate-800/60',
+      'border-transparent bg-transparent text-[#a1a1a6] hover:border-[#171717]/12 hover:bg-[#f4f4f5] dark:text-[#525252] dark:hover:border-[#ededed]/12 dark:hover:bg-[#232325]',
     hours: 0,
   },
   B: {
@@ -161,7 +158,7 @@ export const ATTENDANCE_META = {
     short: 'Б',
     category: 'excused' as const,
     className:
-      'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/80 dark:bg-sky-950/60 dark:text-sky-300',
+      'border-[#2563eb]/25 bg-[#2563eb]/10 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]',
     hours: 2,
   },
   Z: {
@@ -169,7 +166,7 @@ export const ATTENDANCE_META = {
     short: 'З',
     category: 'excused' as const,
     className:
-      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-300',
+      'border-[#d97706]/25 bg-[#d97706]/10 text-[#b45309] dark:border-[#e5a93c]/30 dark:bg-[#e5a93c]/15 dark:text-[#f0c060]',
     hours: 2,
   },
   U: {
@@ -177,7 +174,7 @@ export const ATTENDANCE_META = {
     short: 'У',
     category: 'excused' as const,
     className:
-      'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/80 dark:bg-teal-950/60 dark:text-teal-300',
+      'border-[#0d9488]/25 bg-[#0d9488]/10 text-[#0f766e] dark:border-[#2dd4bf]/30 dark:bg-[#2dd4bf]/15 dark:text-[#5eead4]',
     hours: 2,
   },
   N: {
@@ -185,15 +182,15 @@ export const ATTENDANCE_META = {
     short: 'Н',
     category: 'unexcused' as const,
     className:
-      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/80 dark:bg-rose-950/60 dark:text-rose-300',
+      'border-[#dc2626]/25 bg-[#dc2626]/10 text-[#b91c1c] dark:border-[#e5484d]/30 dark:bg-[#e5484d]/15 dark:text-[#f87171]',
     hours: 2,
   },
   O: {
-    label: 'Объяснительная (считается как неуваж.)',
+    label: 'Объяснительная (как неуваж.)',
     short: 'О',
     category: 'unexcused' as const,
     className:
-      'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800/80 dark:bg-orange-950/60 dark:text-orange-300',
+      'border-[#c2410c]/25 bg-[#c2410c]/10 text-[#c2410c] dark:border-[#e8844c]/30 dark:bg-[#e8844c]/15 dark:text-[#f2a072]',
     hours: 2,
   },
 } as const;

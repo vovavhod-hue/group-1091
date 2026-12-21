@@ -127,14 +127,14 @@ export function GradesPage() {
       />
 
       {/* Tabs */}
-      <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+      <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
         <button
           type="button"
           onClick={() => setTab('journal')}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${
             tab === 'journal'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'bg-[#2563eb] text-white shadow-sm'
+              : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-white'
           }`}
         >
           <Table2 className="h-4 w-4" />
@@ -145,8 +145,8 @@ export function GradesPage() {
           onClick={() => setTab('calculator')}
           className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${
             tab === 'calculator'
-              ? 'bg-indigo-600 text-white shadow-sm'
-              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              ? 'bg-[#2563eb] text-white shadow-sm'
+              : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-white'
           }`}
         >
           <Calculator className="h-4 w-4" />
@@ -163,8 +163,8 @@ export function GradesPage() {
               onClick={() => setSelectedSubjectId('all')}
               className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 selectedSubjectId === 'all'
-                  ? 'border-indigo-600 bg-indigo-600 text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                  ? 'border-[#2563eb] bg-[#2563eb] text-white'
+                  : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
               }`}
             >
               Сводка по всем предметам
@@ -178,8 +178,8 @@ export function GradesPage() {
                   onClick={() => setSelectedSubjectId(sub.id)}
                   className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     active
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                      ? 'border-[#2563eb] bg-[#2563eb] text-white'
+                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {sub.shortName}
@@ -194,29 +194,29 @@ export function GradesPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[700px] border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/50">
-                      <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <tr className="border-b border-[#171717]/10 bg-[#f4f4f5]/80 dark:border-[#ededed]/8 dark:bg-[#232325]">
+                      <th className="sticky left-0 z-10 bg-[#f4f4f5] px-4 py-3 text-xs font-semibold text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
                         Студент
                       </th>
                       {data.subjects.map((sub) => (
                         <th
                           key={sub.id}
-                          className="cursor-pointer px-3 py-3 text-center text-xs font-semibold text-slate-600 transition hover:text-indigo-600 dark:text-slate-300"
+                          className="cursor-pointer px-3 py-3 text-center text-xs font-semibold text-[#525252] transition hover:text-[#2563eb] dark:text-[#a1a1a6]"
                           onClick={() => setSelectedSubjectId(sub.id)}
                           title={`Открыть журнал: ${sub.name}`}
                         >
                           <div>{sub.shortName}</div>
-                          <div className="mt-0.5 text-[10px] font-normal text-slate-400">
+                          <div className="mt-0.5 text-[10px] font-normal text-[#737373]">
                             {CONTROL_TYPE_LABELS[sub.controlType]}
                           </div>
                         </th>
                       ))}
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                      <th className="px-4 py-3 text-center text-xs font-semibold text-[#1d4ed8] dark:text-[#93c5fd]">
                         Средний
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
                     {data.students.map((stu) => {
                       const stuGrades = data.grades.filter((g) => g.studentId === stu.id);
                       const overallAvg = calcAverage(stuGrades);
@@ -227,20 +227,20 @@ export function GradesPage() {
                           key={stu.id}
                           className={
                             isMe
-                              ? 'bg-indigo-50/40 dark:bg-indigo-950/20'
-                              : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'
+                              ? 'bg-[#2563eb]/5 dark:bg-[#60a5fa]/6'
+                              : 'hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/50'
                           }
                         >
                           <td
-                            className={`sticky left-0 z-10 whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-900 dark:text-white ${
+                            className={`sticky left-0 z-10 whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#171717] dark:text-[#ededed] ${
                               isMe
-                                ? 'bg-indigo-50/90 dark:bg-slate-900'
-                                : 'bg-white dark:bg-slate-900'
+                                ? 'bg-[#2563eb]/8 dark:bg-[#19191b]'
+                                : 'bg-white dark:bg-[#19191b]'
                             }`}
                           >
                             {stu.fullName}
                             {isMe && (
-                              <span className="ml-1.5 rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-900/70 dark:text-indigo-300">
+                              <span className="ml-1.5 rounded bg-[#2563eb]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
                                 Вы
                               </span>
                             )}
@@ -254,7 +254,7 @@ export function GradesPage() {
                                   <button
                                     type="button"
                                     onClick={() => setSelectedSubjectId(sub.id)}
-                                    className={`font-mono text-sm font-bold tabular-nums cursor-pointer hover:underline ${avgTextClass(
+                                    className={`font-mono text-sm font-medium tabular-nums cursor-pointer hover:underline ${avgTextClass(
                                       avg
                                     )}`}
                                     title={`Оценок: ${subGrades.length}`}
@@ -262,14 +262,14 @@ export function GradesPage() {
                                     {avg.toFixed(2)}
                                   </button>
                                 ) : (
-                                  <span className="text-slate-300 dark:text-slate-600">—</span>
+                                  <span className="text-[#a1a1a6] dark:text-[#525252]">—</span>
                                 )}
                               </td>
                             );
                           })}
                           <td className="px-4 py-3 text-center">
                             <span
-                              className={`inline-flex rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold tabular-nums dark:bg-slate-800 ${avgTextClass(
+                              className={`inline-flex rounded-lg bg-[#f4f4f5] px-2.5 py-1 font-mono text-xs font-medium tabular-nums dark:bg-[#232325] ${avgTextClass(
                                 overallAvg
                               )}`}
                             >
@@ -287,7 +287,7 @@ export function GradesPage() {
             /* Single subject detailed grades */
             <Card className="overflow-hidden">
               {activeSubject && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#171717]/8 px-5 py-4 dark:border-[#ededed]/8">
                   <div className="flex items-center gap-3">
                     <span
                       className={`h-3 w-3 rounded-full ${
@@ -295,10 +295,10 @@ export function GradesPage() {
                       }`}
                     />
                     <div>
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                         {activeSubject.name}
                       </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
                         {activeSubject.teacher} · {CONTROL_TYPE_LABELS[activeSubject.controlType]} ·{' '}
                         {activeSubject.hoursTotal} ч.
                       </p>
@@ -307,7 +307,7 @@ export function GradesPage() {
                 </div>
               )}
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
                 {data.students.map((stu) => {
                   const list = data.grades.filter(
                     (g) => g.studentId === stu.id && g.subjectId === selectedSubjectId
@@ -318,12 +318,12 @@ export function GradesPage() {
                       key={stu.id}
                       className="flex flex-col gap-2.5 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="min-w-44 text-sm font-semibold text-slate-900 dark:text-white">
+                      <div className="min-w-44 text-sm font-semibold text-[#171717] dark:text-[#ededed]">
                         {stu.fullName}
                       </div>
                       <div className="flex flex-1 flex-wrap items-center gap-2">
                         {list.length === 0 ? (
-                          <span className="text-xs text-slate-400">Оценок пока нет</span>
+                          <span className="text-xs text-[#737373]">Оценок пока нет</span>
                         ) : (
                           list.map((g) => (
                             <div
@@ -333,7 +333,7 @@ export function GradesPage() {
                               )}`}
                               title={`${g.label} · ${formatDateShort(g.date)}`}
                             >
-                              <span className="font-mono text-sm font-bold">{g.value}</span>
+                              <span className="font-mono text-sm font-medium">{g.value}</span>
                               <span className="text-[10px] opacity-80">{g.label}</span>
                               {canManage && (
                                 <button
@@ -351,7 +351,7 @@ export function GradesPage() {
                       </div>
                       <div className="flex items-center gap-3 self-end sm:self-center">
                         <span
-                          className={`font-mono text-sm font-bold tabular-nums ${avgTextClass(avg)}`}
+                          className={`font-mono text-sm font-medium tabular-nums ${avgTextClass(avg)}`}
                         >
                           {avg !== null ? avg.toFixed(2) : '—'}
                         </span>
@@ -363,7 +363,7 @@ export function GradesPage() {
                               setGradeSubjectId(selectedSubjectId);
                               setGradeModalOpen(true);
                             }}
-                            className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 transition hover:border-indigo-300 hover:text-indigo-600 cursor-pointer dark:border-slate-700 dark:text-slate-300"
+                            className="rounded-lg border border-[#171717]/10 px-2 py-1 text-xs font-semibold text-[#525252] transition hover:border-[#2563eb]/35 hover:text-[#2563eb] cursor-pointer dark:border-[#ededed]/12 dark:text-[#a1a1a6]"
                           >
                             +
                           </button>
@@ -382,7 +382,7 @@ export function GradesPage() {
           <Card className="p-5 lg:col-span-2">
             <div className="mb-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Студент
                 </label>
                 <select
@@ -401,7 +401,7 @@ export function GradesPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Предмет для симуляции
                 </label>
                 <select
@@ -421,18 +421,18 @@ export function GradesPage() {
               </div>
             </div>
 
-            <div className="mb-4 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/50">
+            <div className="mb-4 rounded-xl bg-[#f4f4f5] p-4 dark:bg-[#232325]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <div className="text-xs font-medium text-[#6b6b70] dark:text-[#737373]">
                     Текущие оценки ({calcData.existingGrades.length})
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {calcData.existingGrades.length === 0 ? (
-                      <span className="text-xs text-slate-400">Пока пусто</span>
+                      <span className="text-xs text-[#737373]">Пока пусто</span>
                     ) : (
                       calcData.existingGrades.map((v, i) => (
-                        <Badge key={i} className={`${gradeColorClass(v)} font-mono text-sm font-bold`}>
+                        <Badge key={i} className={`${gradeColorClass(v)} font-mono text-sm font-medium`}>
                           {v}
                         </Badge>
                       ))
@@ -440,9 +440,9 @@ export function GradesPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Сейчас</div>
+                  <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Сейчас</div>
                   <div
-                    className={`font-mono text-2xl font-bold tabular-nums ${avgTextClass(
+                    className={`font-mono text-2xl font-medium tabular-nums ${avgTextClass(
                       calcData.currentAvg
                     )}`}
                   >
@@ -454,14 +454,14 @@ export function GradesPage() {
 
             <div className="mb-4">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <span className="text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Смоделировать будущие оценки (не сохраняется в журнал)
                 </span>
                 {simulatedGrades.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSimulatedGrades([])}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-indigo-600 cursor-pointer"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#6b6b70] hover:text-[#2563eb] cursor-pointer"
                   >
                     <RotateCcw className="h-3.5 w-3.5" />
                     Сбросить
@@ -474,7 +474,7 @@ export function GradesPage() {
                     key={g}
                     type="button"
                     onClick={() => setSimulatedGrades((prev) => [...prev, g])}
-                    className={`rounded-xl border px-4 py-2 font-mono text-sm font-bold transition active:scale-95 cursor-pointer ${gradeColorClass(
+                    className={`rounded-xl border px-4 py-2 font-mono text-sm font-medium transition active:scale-95 cursor-pointer ${gradeColorClass(
                       g
                     )}`}
                   >
@@ -484,7 +484,7 @@ export function GradesPage() {
               </div>
               {simulatedGrades.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-slate-500 dark:text-slate-400">Добавлено:</span>
+                  <span className="text-xs text-[#6b6b70] dark:text-[#737373]">Добавлено:</span>
                   {simulatedGrades.map((v, i) => (
                     <button
                       key={i}
@@ -493,14 +493,14 @@ export function GradesPage() {
                         setSimulatedGrades((prev) => prev.filter((_, idx) => idx !== i))
                       }
                       title="Нажмите, чтобы убрать"
-                      className={`rounded-lg border px-2 py-0.5 font-mono text-xs font-bold cursor-pointer ${gradeColorClass(
+                      className={`rounded-lg border px-2 py-0.5 font-mono text-xs font-medium cursor-pointer ${gradeColorClass(
                         v
                       )}`}
                     >
                       {v} ×
                     </button>
                   ))}
-                  <span className="ml-auto font-mono text-sm font-bold">
+                  <span className="ml-auto font-mono text-sm font-medium">
                     Новый балл:{' '}
                     <span className={avgTextClass(calcData.simAvg)}>
                       {calcData.simAvg !== null ? calcData.simAvg.toFixed(2) : '—'}
@@ -511,13 +511,13 @@ export function GradesPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
                 <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                   Цель: итоговая «5» (≥ 4.50)
                 </div>
-                <div className="mt-1.5 text-2xl font-extrabold text-emerald-800 tabular-nums dark:text-emerald-200">
+                <div className="mt-1.5 text-2xl font-medium text-emerald-800 tabular-nums dark:text-emerald-200">
                   {calcData.fivesFor5 === 0
-                    ? 'Уже достигнуто!'
+                    ? 'Уже достигнуто'
                     : typeof calcData.fivesFor5 === 'number'
                       ? `${calcData.fivesFor5} ${pluralizeRu(calcData.fivesFor5, 'пятёрка', 'пятёрки', 'пятёрок')}`
                       : '—'}
@@ -527,13 +527,13 @@ export function GradesPage() {
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-sky-200/80 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/30">
+              <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/30">
                 <div className="text-xs font-semibold text-sky-700 dark:text-sky-300">
                   Цель: итоговая «4» (≥ 3.50)
                 </div>
-                <div className="mt-1.5 text-2xl font-extrabold text-sky-800 tabular-nums dark:text-sky-200">
+                <div className="mt-1.5 text-2xl font-medium text-sky-800 tabular-nums dark:text-sky-200">
                   {calcData.foursFor4 === 0
-                    ? 'Уже достигнуто!'
+                    ? 'Уже достигнуто'
                     : `Нужно: ${calcData.foursFor4} «4» или ${calcData.fivesFor4} «5»`}
                 </div>
                 <p className="mt-1 text-[11px] text-sky-700/80 dark:text-sky-300/80">
@@ -546,23 +546,23 @@ export function GradesPage() {
           <Card className="flex flex-col justify-between p-5">
             <div>
               <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
                   <TrendingUp className="h-4 w-4" />
                 </div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                   Прогноз стипендии
                 </h3>
               </div>
-              <div className={`text-lg font-extrabold ${calcData.scholarship.colorClass}`}>
+              <div className={`text-lg font-medium ${calcData.scholarship.colorClass}`}>
                 {calcData.scholarship.title}
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              <p className="mt-2 text-xs leading-relaxed text-[#525252] dark:text-[#737373]">
                 {calcData.scholarship.description}
               </p>
             </div>
 
-            <div className="mt-5 rounded-xl bg-slate-50 p-3.5 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-              <strong className="text-slate-700 dark:text-slate-200">Как считается:</strong>{' '}
+            <div className="mt-5 rounded-xl bg-[#f4f4f5] p-3.5 text-[11px] leading-relaxed text-[#6b6b70] dark:bg-[#232325] dark:text-[#737373]">
+              <strong className="text-[#525252] dark:text-[#ededed]">Как считается:</strong>{' '}
               средний от 4.50 по всем предметам → повышенная; от 3.50 без троек → обычная; ниже
               3.50 хотя бы по одному предмету → риск потери академической стипендии.
             </div>
@@ -578,7 +578,7 @@ export function GradesPage() {
       >
         <form onSubmit={handleAddGrade} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Студент
             </label>
             <select
@@ -594,7 +594,7 @@ export function GradesPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -610,7 +610,7 @@ export function GradesPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Оценка
             </label>
             <div className="grid grid-cols-4 gap-2">
@@ -619,10 +619,10 @@ export function GradesPage() {
                   key={v}
                   type="button"
                   onClick={() => setGradeValue(v)}
-                  className={`rounded-xl border py-2.5 font-mono text-base font-bold transition cursor-pointer ${
+                  className={`rounded-xl border py-2.5 font-mono text-base font-medium transition cursor-pointer ${
                     gradeValue === v
-                      ? 'ring-2 ring-indigo-500 ' + gradeColorClass(v)
-                      : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      ? 'ring-2 ring-[#2563eb] ' + gradeColorClass(v)
+                      : 'border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]'
                   }`}
                 >
                   {v}
@@ -632,7 +632,7 @@ export function GradesPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 За что оценка
               </label>
               <input
@@ -644,7 +644,7 @@ export function GradesPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Дата
               </label>
               <input

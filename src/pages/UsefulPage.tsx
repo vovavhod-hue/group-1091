@@ -121,8 +121,8 @@ export function UsefulPage() {
               onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
                 active
-                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                  ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-sm'
+                  : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
               }`}
             >
               <t.icon className="h-4 w-4" />
@@ -142,17 +142,17 @@ export function UsefulPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                      <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                         {poll.question}
                       </h3>
                       {poll.closed && (
-                        <Badge className="border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
                           Завершён
                         </Badge>
                       )}
                     </div>
                     {poll.description && (
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="mt-1 text-xs text-[#6b6b70] dark:text-[#737373]">
                         {poll.description}
                       </p>
                     )}
@@ -165,7 +165,7 @@ export function UsefulPage() {
                         type="button"
                         onClick={() => togglePollClosed(poll.id)}
                         title={poll.closed ? 'Открыть опрос' : 'Закрыть опрос'}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 cursor-pointer dark:hover:bg-slate-800"
+                        className="rounded-lg p-1.5 text-[#737373] hover:bg-[#f4f4f5] hover:text-[#2563eb] cursor-pointer dark:hover:bg-[#232325]"
                       >
                         {poll.closed ? (
                           <Unlock className="h-4 w-4" />
@@ -177,7 +177,7 @@ export function UsefulPage() {
                         type="button"
                         onClick={() => deletePoll(poll.id)}
                         title="Удалить опрос"
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                        className="rounded-lg p-1.5 text-[#737373] hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -199,17 +199,17 @@ export function UsefulPage() {
                         onClick={() => votePoll(poll.id, opt.id)}
                         className={`relative w-full overflow-hidden rounded-xl border px-3.5 py-2.5 text-left text-sm transition ${
                           voted
-                            ? 'border-indigo-500 bg-indigo-50/70 font-semibold text-indigo-950 dark:border-indigo-500 dark:bg-indigo-950/45 dark:text-indigo-100'
-                            : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-200'
+                            ? 'border-[#2563eb]/50 bg-[#2563eb]/6 font-semibold text-[#171717] dark:border-[#2563eb]/50 dark:bg-[#60a5fa]/10 dark:text-white/85'
+                            : 'border-[#171717]/10 bg-[#f4f4f5]/60 text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]'
                         } ${poll.closed ? 'cursor-default opacity-85' : 'cursor-pointer'}`}
                       >
                         <div
-                          className="absolute inset-y-0 left-0 bg-indigo-500/15 transition-all duration-300 dark:bg-indigo-400/20"
+                          className="absolute inset-y-0 left-0 bg-[#2563eb]/10 transition-colors dark:bg-[#60a5fa]/15"
                           style={{ width: `${pct}%` }}
                         />
                         <div className="relative flex items-center justify-between gap-2">
                           <span>{opt.text}</span>
-                          <span className="font-mono text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                          <span className="font-mono text-xs font-medium tabular-nums text-[#525252] dark:text-[#a1a1a6]">
                             {opt.voterIds.length} ({pct}%)
                           </span>
                         </div>
@@ -218,7 +218,7 @@ export function UsefulPage() {
                   })}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400">
+                <div className="mt-3 flex items-center justify-between text-[11px] text-[#737373]">
                   <span>Автор: {poll.createdBy}</span>
                   <span>Всего голосов: {totalVotes}</span>
                 </div>
@@ -241,7 +241,7 @@ export function UsefulPage() {
                         ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'
                         : ann.kind === 'urgent'
                           ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300'
-                          : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'
+                          : 'bg-[#2563eb]/10 text-[#1d4ed8] dark:bg-indigo-900/60 dark:text-[#93c5fd]'
                     }`}
                   >
                     {ann.kind === 'replacement' ? (
@@ -252,7 +252,7 @@ export function UsefulPage() {
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                      <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                         {ann.title}
                       </h3>
                       <Badge
@@ -261,7 +261,7 @@ export function UsefulPage() {
                             ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                             : ann.kind === 'urgent'
                               ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                              : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                              : 'border-[#2563eb]/20 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]'
                         }
                       >
                         {ann.kind === 'replacement'
@@ -271,10 +271,10 @@ export function UsefulPage() {
                             : 'Объявление'}
                       </Badge>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    <p className="mt-1 text-sm leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
                       {ann.body}
                     </p>
-                    <p className="mt-2 text-[11px] text-slate-400">
+                    <p className="mt-2 text-[11px] text-[#737373]">
                       {ann.authorName} ·{' '}
                       {new Date(ann.createdAt).toLocaleDateString('ru-RU', {
                         day: 'numeric',
@@ -289,7 +289,7 @@ export function UsefulPage() {
                   <button
                     type="button"
                     onClick={() => deleteAnnouncement(ann.id)}
-                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                    className="rounded-lg p-1.5 text-[#737373] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -305,32 +305,32 @@ export function UsefulPage() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.teachers.map((t) => (
             <Card key={t.id} className="p-5">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{t.name}</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{t.role}</p>
+              <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">{t.name}</h3>
+              <p className="text-xs text-[#6b6b70] dark:text-[#737373]">{t.role}</p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {t.subjects.map((sub) => (
                   <Badge
                     key={sub}
-                    className="border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                    className="border-[#2563eb]/20 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]"
                   >
                     {sub}
                   </Badge>
                 ))}
               </div>
-              <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+              <div className="mt-4 space-y-1.5 border-t border-[#171717]/8 pt-3 text-xs text-[#525252] dark:border-[#ededed]/8 dark:text-[#a1a1a6]">
                 <div className="flex items-center gap-2">
-                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                  <Building2 className="h-3.5 w-3.5 text-[#737373]" />
                   {t.office}
                 </div>
                 {t.consultation && (
                   <div className="flex items-center gap-2">
-                    <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    <Clock className="h-3.5 w-3.5 text-[#737373]" />
                     Консультации: {t.consultation}
                   </div>
                 )}
                 {t.email && (
                   <div className="flex items-center gap-2">
-                    <Mail className="h-3.5 w-3.5 text-slate-400" />
+                    <Mail className="h-3.5 w-3.5 text-[#737373]" />
                     <span className="truncate font-mono">{t.email}</span>
                   </div>
                 )}
@@ -353,22 +353,22 @@ export function UsefulPage() {
             {data.bellSlots.map((slot) => (
               <div
                 key={slot.number}
-                className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-800/50"
+                className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
               >
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 font-mono text-sm font-bold text-white">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb] font-mono text-sm font-medium text-white">
                     {slot.number}
                   </span>
                   <div>
-                    <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                    <div className="font-mono text-base font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
                       {slot.start} — {slot.end}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                    <div className="text-xs text-[#6b6b70] dark:text-[#737373]">
                       90 минут (2 академических часа)
                     </div>
                   </div>
                 </div>
-                <Badge className="border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                <Badge className="border-[#171717]/10 bg-white text-[#525252] dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-[#a1a1a6]">
                   {slot.breakAfterMin > 0 ? `Перемена ${slot.breakAfterMin} мин.` : 'Конец дня'}
                 </Badge>
               </div>
@@ -382,16 +382,16 @@ export function UsefulPage() {
         <div className="grid gap-4 md:grid-cols-3">
           {data.buildings.map((b) => (
             <Card key={b.id} className="p-5">
-              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
                 <Building2 className="h-5 w-5" />
               </div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">{b.building}</h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{b.address}</p>
-              <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-                <strong className="block text-[11px] text-slate-400">Основные аудитории</strong>
+              <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">{b.building}</h3>
+              <p className="mt-1 text-xs text-[#6b6b70] dark:text-[#737373]">{b.address}</p>
+              <div className="mt-3 rounded-xl bg-[#f4f4f5] p-3 text-xs text-[#525252] dark:bg-[#232325] dark:text-[#ededed]">
+                <strong className="block text-[11px] text-[#737373]">Основные аудитории</strong>
                 <span className="mt-0.5 block">{b.rooms}</span>
               </div>
-              <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">{b.note}</p>
+              <p className="mt-2.5 text-xs text-[#6b6b70] dark:text-[#737373]">{b.note}</p>
             </Card>
           ))}
         </div>
@@ -405,7 +405,7 @@ export function UsefulPage() {
       >
         <form onSubmit={handleCreatePoll} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Вопрос
             </label>
             <input
@@ -418,7 +418,7 @@ export function UsefulPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Пояснение (необязательно)
             </label>
             <input
@@ -429,7 +429,7 @@ export function UsefulPage() {
             />
           </div>
           <div className="space-y-2">
-            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Варианты ответа (минимум 2)
             </label>
             {pollOptions.map((opt, idx) => (
@@ -447,7 +447,7 @@ export function UsefulPage() {
             <button
               type="button"
               onClick={() => setPollOptions((prev) => [...prev, ''])}
-              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer dark:text-indigo-400"
+              className="text-xs font-semibold text-[#2563eb] hover:underline cursor-pointer dark:text-[#60a5fa]"
             >
               + Добавить вариант
             </button>
@@ -475,7 +475,7 @@ export function UsefulPage() {
       >
         <form onSubmit={handleCreateAnn} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Тип
             </label>
             <select
@@ -489,7 +489,7 @@ export function UsefulPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Заголовок
             </label>
             <input
@@ -501,7 +501,7 @@ export function UsefulPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
               Текст
             </label>
             <textarea
