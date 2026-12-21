@@ -334,19 +334,19 @@ export function AttendancePage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left text-xs">
+            <table className="w-full border-separate border-spacing-0 text-left text-xs">
               <thead>
                 {/* Row 1: Grouped day headers */}
-                <tr className="border-b border-[#171717]/10 bg-[#f4f4f5] dark:border-[#ededed]/8 dark:bg-[#232325]">
+                <tr className="bg-[#f4f4f5] dark:bg-[#232325]">
                   <th
                     rowSpan={2}
-                    className="sticky left-0 z-20 w-10 border-r border-[#171717]/10 bg-[#f4f4f5] px-2 py-2.5 text-center font-semibold text-[#6b6b70] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#737373]"
+                    className="sticky left-0 z-30 w-[42px] min-w-[42px] max-w-[42px] border-r border-b-2 border-[#171717]/10 bg-[#f4f4f5] px-2 py-2.5 text-center font-semibold text-[#6b6b70] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#85858b]"
                   >
                     №
                   </th>
                   <th
                     rowSpan={2}
-                    className="sticky left-10 z-20 min-w-[180px] border-r-2 border-[#171717]/10 bg-[#f4f4f5] px-3 py-2.5 font-semibold text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]"
+                    className="sticky left-[42px] z-30 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-3 py-2.5 font-semibold text-[#525252] sm:w-[250px] sm:min-w-[250px] sm:max-w-[250px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]"
                   >
                     ФИО
                   </th>
@@ -354,21 +354,21 @@ export function AttendancePage() {
                     <th
                       key={day.date}
                       colSpan={day.sessions.length}
-                      className="border-r-2 border-[#171717]/10 px-2 py-2 text-center font-medium whitespace-nowrap text-[#171717] dark:border-[#ededed]/12 dark:text-[#ededed]"
+                      className="border-r-2 border-b border-[#171717]/10 bg-[#f4f4f5] px-2 py-2 text-center font-medium whitespace-nowrap text-[#171717] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]"
                     >
                       {formatDayHeader(day.date)}
                     </th>
                   ))}
                   <th
                     colSpan={3}
-                    className="sticky right-0 z-20 border-l-2 border-[#171717]/10 bg-[#f4f4f5] px-2 py-2 text-center font-medium whitespace-nowrap text-[#1d4ed8] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#93c5fd]"
+                    className="sticky right-0 z-30 w-[174px] min-w-[174px] max-w-[174px] border-b border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-2 text-center font-medium whitespace-nowrap text-[#1d4ed8] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#93c5fd]"
                   >
                     Пропущено (часы)
                   </th>
                 </tr>
 
                 {/* Row 2: Subject short names under each day + summary sub-headers */}
-                <tr className="border-b-2 border-[#171717]/10 bg-[#f4f4f5] dark:border-[#ededed]/12 dark:bg-[#19191b]">
+                <tr className="bg-[#f4f4f5] dark:bg-[#19191b]">
                   {groupedDays.map((day) =>
                     day.sessions.map((ses, idx) => {
                       const sub = subjectMap[ses.subjectId];
@@ -379,10 +379,10 @@ export function AttendancePage() {
                           title={`${sub?.name ?? 'Предмет'} · ${ses.pairNumber} пара${
                             ses.topic ? ` — ${ses.topic}` : ''
                           }`}
-                          className={`min-w-[54px] max-w-[78px] px-1.5 py-2 text-center align-bottom font-medium text-[#525252] dark:text-[#a1a1a6] ${
+                          className={`w-[64px] min-w-[64px] max-w-[82px] border-b-2 border-b-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center align-bottom font-medium text-[#525252] dark:border-b-[#ededed]/14 dark:bg-[#19191b] dark:text-[#a1a1a6] ${
                             isLastInDay
-                              ? 'border-r-2 border-[#171717]/10 dark:border-[#ededed]/12'
-                              : 'border-r border-[#171717]/8 dark:border-[#ededed]/8'
+                              ? 'border-r-2 border-r-[#171717]/12 dark:border-r-[#ededed]/14'
+                              : 'border-r border-r-[#171717]/8 dark:border-r-[#ededed]/8'
                           }`}
                         >
                           <div className="truncate text-[10px] font-semibold">
@@ -405,51 +405,47 @@ export function AttendancePage() {
                       );
                     })
                   )}
-                  <th className="sticky right-[108px] z-20 w-[54px] border-l-2 border-r border-[#171717]/10 bg-sky-50/90 px-1.5 py-2 text-center text-[10px] font-medium text-sky-700 dark:border-[#ededed]/12 dark:bg-sky-950/60 dark:text-sky-300">
+                  <th className="sticky right-[116px] z-30 w-[58px] min-w-[58px] max-w-[58px] border-r border-b-2 border-l-2 border-[#171717]/12 bg-[#e0f2fe] px-1.5 py-2 text-center text-[10px] font-medium text-[#0369a1] dark:border-[#ededed]/14 dark:bg-[#0c2638] dark:text-[#7dd3fc]">
                     Уваж
                   </th>
-                  <th className="sticky right-[54px] z-20 w-[54px] border-r border-[#171717]/10 bg-rose-50/90 px-1.5 py-2 text-center text-[10px] font-medium text-rose-700 dark:border-[#ededed]/12 dark:bg-rose-950/60 dark:text-rose-300">
+                  <th className="sticky right-[58px] z-30 w-[58px] min-w-[58px] max-w-[58px] border-r border-b-2 border-[#171717]/12 bg-[#ffe4e6] px-1.5 py-2 text-center text-[10px] font-medium text-[#be123c] dark:border-[#ededed]/14 dark:bg-[#35151b] dark:text-[#fda4af]">
                     Неув
                   </th>
-                  <th className="sticky right-0 z-20 w-[54px] bg-[#f4f4f5] px-1.5 py-2 text-center text-[10px] font-medium text-[#171717] dark:bg-[#232325] dark:text-[#ededed]">
+                  <th className="sticky right-0 z-30 w-[58px] min-w-[58px] max-w-[58px] border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center text-[10px] font-medium text-[#171717] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
                     Всего
                   </th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
+              <tbody>
                 {filteredStudents.map((stu, rowIdx) => {
                   const s = stats.byStudent.get(stu.id);
                   const isMe = currentUser?.id === stu.id;
-                  const rowBg = isMe
-                    ? 'bg-[#2563eb]/6 dark:bg-[#60a5fa]/8'
+                  const cellBg = isMe
+                    ? 'bg-[#eff6ff] dark:bg-[#1b2434]'
                     : rowIdx % 2 === 1
-                      ? 'bg-[#fafafa]/60 dark:bg-[#19191b]'
+                      ? 'bg-[#fafafa] dark:bg-[#1d1d20]'
                       : 'bg-white dark:bg-[#19191b]';
 
                   return (
-                    <tr
-                      key={stu.id}
-                      className={`${rowBg} transition hover:bg-[#2563eb]/5 dark:hover:bg-[#232325]/60`}
-                    >
+                    <tr key={stu.id}>
                       <td
-                        className={`sticky left-0 z-10 border-r border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] text-[#737373] tabular-nums dark:border-[#ededed]/8 ${
-                          isMe ? 'bg-[#2563eb]/8 dark:bg-[#19191b]' : 'bg-white dark:bg-[#19191b]'
-                        }`}
+                        className={`sticky left-0 z-20 w-[42px] min-w-[42px] max-w-[42px] border-r border-b border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] text-[#737373] tabular-nums dark:border-[#ededed]/8 ${cellBg}`}
                       >
                         {rowIdx + 1}.
                       </td>
                       <td
-                        className={`sticky left-10 z-10 whitespace-nowrap border-r-2 border-[#171717]/10 px-3 py-2 font-semibold text-[#171717] dark:border-[#ededed]/12 dark:text-[#ededed] ${
-                          isMe ? 'bg-[#2563eb]/8 dark:bg-[#19191b]' : 'bg-white dark:bg-[#19191b]'
-                        }`}
+                        title={stu.fullName}
+                        className={`sticky left-[42px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b border-[#171717]/12 px-3 py-2 font-semibold text-[#171717] sm:w-[250px] sm:min-w-[250px] sm:max-w-[250px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
                       >
-                        {stu.fullName}
-                        {isMe && (
-                          <span className="ml-1.5 rounded bg-[#2563eb]/10 px-1 py-0.5 text-[9px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
-                            Вы
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 overflow-hidden">
+                          <span className="truncate">{stu.fullName}</span>
+                          {isMe && (
+                            <span className="shrink-0 rounded bg-[#2563eb]/12 px-1 py-0.5 text-[9px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/18 dark:text-[#93c5fd]">
+                              Вы
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {groupedDays.map((day) =>
@@ -461,10 +457,10 @@ export function AttendancePage() {
                           return (
                             <td
                               key={ses.id}
-                              className={`p-1 text-center ${
+                              className={`border-b border-b-[#171717]/8 p-1 text-center dark:border-b-[#ededed]/8 ${cellBg} ${
                                 isLastInDay
-                                  ? 'border-r-2 border-[#171717]/10 dark:border-[#ededed]/12'
-                                  : 'border-r border-[#171717]/8 dark:border-[#ededed]/8'
+                                  ? 'border-r-2 border-r-[#171717]/12 dark:border-r-[#ededed]/14'
+                                  : 'border-r border-r-[#171717]/8 dark:border-r-[#ededed]/8'
                               }`}
                             >
                               <button
@@ -489,13 +485,13 @@ export function AttendancePage() {
                         })
                       )}
 
-                      <td className="sticky right-[108px] z-10 border-l-2 border-r border-[#171717]/10 bg-sky-50/50 px-1.5 py-2 text-center font-mono font-medium tabular-nums text-sky-700 dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-sky-400">
+                      <td className="sticky right-[116px] z-20 w-[58px] min-w-[58px] max-w-[58px] border-r border-b border-l-2 border-[#171717]/12 bg-[#f0f9ff] px-1.5 py-2 text-center font-mono font-medium tabular-nums text-[#0369a1] dark:border-[#ededed]/14 dark:bg-[#142230] dark:text-[#38bdf8]">
                         {s?.excusedHours ?? 0}
                       </td>
-                      <td className="sticky right-[54px] z-10 border-r border-[#171717]/10 bg-rose-50/50 px-1.5 py-2 text-center font-mono font-medium tabular-nums text-rose-700 dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-rose-400">
+                      <td className="sticky right-[58px] z-20 w-[58px] min-w-[58px] max-w-[58px] border-r border-b border-[#171717]/12 bg-[#fff1f2] px-1.5 py-2 text-center font-mono font-medium tabular-nums text-[#be123c] dark:border-[#ededed]/14 dark:bg-[#27181d] dark:text-[#fb7185]">
                         {s?.unexcusedHours ?? 0}
                       </td>
-                      <td className="sticky right-0 z-10 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono font-medium tabular-nums text-[#171717] dark:bg-[#232325] dark:text-[#ededed]">
+                      <td className="sticky right-0 z-20 w-[58px] min-w-[58px] max-w-[58px] border-b border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono font-medium tabular-nums text-[#171717] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
                         {s?.totalHours ?? 0}
                       </td>
                     </tr>
@@ -505,20 +501,20 @@ export function AttendancePage() {
 
               {/* Footer total row matching Google Sheet ("Пропущено всего:") */}
               <tfoot>
-                <tr className="border-t-2 border-[#171717]/14 bg-[#f4f4f5] font-medium dark:border-[#ededed]/12 dark:bg-[#232325]">
+                <tr className="font-medium">
                   <td
                     colSpan={2 + visibleSessions.length}
-                    className="px-4 py-2.5 text-right text-xs text-[#525252] dark:text-[#ededed]"
+                    className="border-t-2 border-[#171717]/14 bg-[#f4f4f5] px-4 py-2.5 text-right text-xs text-[#525252] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]"
                   >
                     Пропущено всего по группе (часы):
                   </td>
-                  <td className="sticky right-[108px] z-10 border-l-2 border-r border-[#171717]/10 bg-sky-100/90 px-1.5 py-2.5 text-center font-mono text-sky-800 tabular-nums dark:border-[#ededed]/12 dark:bg-sky-950 dark:text-sky-200">
+                  <td className="sticky right-[116px] z-20 w-[58px] min-w-[58px] max-w-[58px] border-t-2 border-r border-l-2 border-[#171717]/14 bg-[#e0f2fe] px-1.5 py-2.5 text-center font-mono text-[#075985] tabular-nums dark:border-[#ededed]/14 dark:bg-[#0c2638] dark:text-[#7dd3fc]">
                     {stats.totalExcused}
                   </td>
-                  <td className="sticky right-[54px] z-10 border-r border-[#171717]/10 bg-rose-100/90 px-1.5 py-2.5 text-center font-mono text-rose-800 tabular-nums dark:border-[#ededed]/12 dark:bg-rose-950 dark:text-rose-200">
+                  <td className="sticky right-[58px] z-20 w-[58px] min-w-[58px] max-w-[58px] border-t-2 border-r border-[#171717]/14 bg-[#ffe4e6] px-1.5 py-2.5 text-center font-mono text-[#9f1239] tabular-nums dark:border-[#ededed]/14 dark:bg-[#35151b] dark:text-[#fda4af]">
                     {stats.totalUnexcused}
                   </td>
-                  <td className="sticky right-0 z-10 bg-[#2563eb]/10 px-1.5 py-2.5 text-center font-mono text-[#171717] tabular-nums dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
+                  <td className="sticky right-0 z-20 w-[58px] min-w-[58px] max-w-[58px] border-t-2 border-[#171717]/14 bg-[#dbeafe] px-1.5 py-2.5 text-center font-mono text-[#171717] tabular-nums dark:border-[#ededed]/14 dark:bg-[#182940] dark:text-[#93c5fd]">
                     {stats.totalAll}
                   </td>
                 </tr>
