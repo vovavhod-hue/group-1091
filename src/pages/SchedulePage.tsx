@@ -9,6 +9,7 @@ import {
   List,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   User,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { getEffectiveDayOfWeek, pluralizeRu } from '../lib/utils';
 import { LessonParity, LessonType, ScheduleEntry } from '../types';
+import { PolytechWidget } from '../components/PolytechWidget';
 import {
   Badge,
   btnDanger,
@@ -39,6 +41,7 @@ export function SchedulePage() {
     data,
     currentParity,
     canManage,
+    syncPolytechSchedule,
     addScheduleEntry,
     updateScheduleEntry,
     deleteScheduleEntry,
@@ -47,7 +50,8 @@ export function SchedulePage() {
 
   const [parityFilter, setParityFilter] = useState<'auto' | 'odd' | 'even'>('auto');
   const [selectedDay, setSelectedDay] = useState<number>(() => getEffectiveDayOfWeek());
-  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
+  const [viewMode, setViewMode] = useState<'online' | 'day' | 'week'>('online');
+  const [syncing, setSyncing] = useState(false);
   const [showBells, setShowBells] = useState(false);
 
   // Add/Edit lesson modal
@@ -161,16 +165,36 @@ export function SchedulePage() {
     <div className="animate-fade-in space-y-5">
       <SectionHeader
         title="Расписание"
-        subtitle={`Группа ${data.groupId} · сейчас ${
-          effectiveParity === 'odd' ? 'нечётная неделя (числитель)' : 'чётная неделя (знаменатель)'
-        }`}
+        subtitle={
+          viewMode === 'online'
+            ? `Группа ${data.groupId} · живые данные с polytech-schedule.ru (преподаватели, кабинеты, замены)`
+            : `Группа ${data.groupId} · сейчас ${
+                effectiveParity === 'odd'
+                  ? 'нечётная неделя (числитель)'
+                  : 'чётная неделя (знаменатель)'
+              }`
+        }
         actions={
           <>
             <button type="button" onClick={() => setShowBells(true)} className={btnSecondary}>
               <Bell className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" />
               Звонки
             </button>
-            {canManage && (
+            {canManage && data.polytechConfigured && (
+              <button
+                type="button"
+                disabled={syncing}
+                onClick={() => {
+                  setSyncing(true);
+                  void syncPolytechSchedule().finally(() => setSyncing(false));
+                }}
+                className={btnSecondary}
+              >
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
+                Синхронизировать с ИСПО
+              </button>
+            )}
+            {canManage && viewMode !== 'online' && (
               <>
                 <button
                   type="button"
@@ -206,28 +230,44 @@ export function SchedulePage() {
 
       {/* Controls: Parity + View mode */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
-          {[
-            { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Неч.' : 'Чёт.'})` },
-            { id: 'odd' as const, label: 'Числитель' },
-            { id: 'even' as const, label: 'Знаменатель' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setParityFilter(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-                parityFilter === tab.id
-                  ? 'bg-[#2563eb] text-white shadow-sm'
-                  : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-slate-100'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        {viewMode !== 'online' ? (
+          <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
+            {[
+              { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Неч.' : 'Чёт.'})` },
+              { id: 'odd' as const, label: 'Числитель' },
+              { id: 'even' as const, label: 'Знаменатель' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setParityFilter(tab.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  parityFilter === tab.id
+                    ? 'bg-[#2563eb] text-white shadow-sm'
+                    : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-slate-100'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div />
+        )}
 
         <div className="inline-flex self-start rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
+          <button
+            type="button"
+            onClick={() => setViewMode('online')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              viewMode === 'online'
+                ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
+                : 'text-[#6b6b70] dark:text-[#737373]'
+            }`}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            Онлайн (ИСПО)
+          </button>
           <button
             type="button"
             onClick={() => setViewMode('day')}
@@ -238,7 +278,7 @@ export function SchedulePage() {
             }`}
           >
             <List className="h-3.5 w-3.5" />
-            По дням
+            Своё · дни
           </button>
           <button
             type="button"
@@ -250,13 +290,15 @@ export function SchedulePage() {
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
-            Вся неделя
+            Неделя
           </button>
         </div>
       </div>
 
-      {/* Day selector view */}
-      {viewMode === 'day' ? (
+      {/* Main view */}
+      {viewMode === 'online' ? (
+        <PolytechWidget groupId={data.groupId} />
+      ) : viewMode === 'day' ? (
         <>
           <div className="grid grid-cols-6 gap-2">
             {DAYS_OF_WEEK.map((d) => {

@@ -158,6 +158,7 @@ interface AppContextValue {
   updateSubject: (subject: Subject) => Promise<void>;
   deleteSubject: (id: string) => Promise<void>;
   // Schedule
+  syncPolytechSchedule: () => Promise<void>;
   addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => Promise<void>;
   updateScheduleEntry: (entry: ScheduleEntry) => Promise<void>;
   deleteScheduleEntry: (id: string) => Promise<void>;
@@ -950,6 +951,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // =========================================================================
   // SCHEDULE
   // =========================================================================
+  const syncPolytechSchedule = useCallback(async () => {
+    if (!IS_YANDEX_BACKEND) {
+      notify('Синхронизация с ИСПО доступна на сервере Yandex Cloud', 'info');
+      return;
+    }
+    const res = await ycPost<{ ok: boolean; syncedLessons: number; teachers: number }>(
+      'polytech.syncSchedule',
+      {}
+    );
+    if (!res.ok) return handleDbError(res.error);
+    await loadFromYandex({ silent: true });
+    notify(
+      `Загружено пар: ${res.data?.syncedLessons ?? 0}, преподавателей: ${res.data?.teachers ?? 0}`
+    );
+  }, [handleDbError, loadFromYandex, notify]);
+
   const addScheduleEntry = useCallback(
     async (entry: Omit<ScheduleEntry, 'id'>) => {
       if (IS_YANDEX_BACKEND) {
@@ -1648,6 +1665,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     login, register, verifyEmail, resendVerificationCode, logout, updateProfileName,
     updateMemberRole, updateMemberName, deleteMember, addGroup,
     addSubject, updateSubject, deleteSubject,
+    syncPolytechSchedule,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
     addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,

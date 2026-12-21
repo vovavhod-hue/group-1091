@@ -215,6 +215,7 @@ export interface GroupDataStore {
     notifyPolls: boolean;
   };
   telegramConfigured?: boolean;
+  polytechConfigured?: boolean;
 }
 
 export interface ToastMessage {

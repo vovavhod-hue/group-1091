@@ -100,6 +100,33 @@ function extractBearer(headers) {
   return auth.slice(7).trim();
 }
 
+function isPolytechConfigured() {
+  return Boolean((process.env.POLYTECH_API_KEY || '').trim());
+}
+
+function mapCampusName(campus) {
+  if (campus === 'Э') return 'Энгельса';
+  if (campus === 'П') return 'Приморский';
+  if (campus === 'Дистант') return 'Дистант';
+  return 'ИСПО';
+}
+
+function detectLessonType(subjectText) {
+  const low = String(subjectText || '').toLowerCase();
+  if (low.includes('экзамен') || low.includes('зачет') || low.includes('зачёт')) return 'exam';
+  if (low.includes('лаб') || low.includes('лр')) return 'lab';
+  if (low.includes('практик') || low.includes('консультац')) return 'practice';
+  return 'lecture';
+}
+
+function getMoscowMondayISO(offsetWeeks = 0) {
+  const nowMsk = new Date(Date.now() + 3 * 3600 * 1000);
+  const dow = nowMsk.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMon = dow === 0 ? -6 : 1 - dow;
+  nowMsk.setUTCDate(nowMsk.getUTCDate() + diffToMon + offsetWeeks * 7);
+  return nowMsk.toISOString().slice(0, 10);
+}
+
 const MUTATING_ACTIONS = new Set([
   'profile.update',
   'admin.setRole',
@@ -133,6 +160,7 @@ const MUTATING_ACTIONS = new Set([
   'poll.vote',
   'poll.toggleClosed',
   'poll.delete',
+  'polytech.syncSchedule',
 ]);
 
 async function touchGroup(gId) {
@@ -243,6 +271,7 @@ async function loadFullGroupState(user) {
         notifyPolls: false,
       },
       telegramConfigured: isTelegramConfigured(),
+      polytechConfigured: isPolytechConfigured(),
     },
   };
 }
@@ -266,6 +295,7 @@ async function handleRequest(event, context, meta) {
         region: 'ru-central1',
         smtpConfigured: isSmtpConfigured(),
         telegramConfigured: isTelegramConfigured(),
+        polytechConfigured: isPolytechConfigured(),
       });
     }
 
@@ -735,6 +765,163 @@ async function handleRequest(event, context, meta) {
 
       await deleteItem(`g#${gId}#subjects`, id);
       return respond(200, { ok: true });
+    }
+
+    // --- POLYTECH-SCHEDULE API SYNC (optional X-Api-Key) ---
+    if (action === 'polytech.syncSchedule') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const apiKey = (process.env.POLYTECH_API_KEY || '').trim();
+      if (!apiKey) {
+        return respond(503, {
+          error:
+            'Ключ API polytech-schedule.ru ещё не подключён. Запустите yandex-cloud\\configure-polytech-api.ps1 (пока работает встроенный виджет «Онлайн (ИСПО)»).',
+        });
+      }
+
+      const startDate = getMoscowMondayISO(0);
+      const endObj = new Date(`${startDate}T00:00:00Z`);
+      endObj.setUTCDate(endObj.getUTCDate() + 13);
+      const endDate = endObj.toISOString().slice(0, 10);
+
+      const url = `https://polytech-schedule.ru/api/schedule/range?start_date=${encodeURIComponent(
+        startDate
+      )}&end_date=${encodeURIComponent(endDate)}&group=${encodeURIComponent(gId)}`;
+
+      let apiJson;
+      try {
+        const apiRes = await fetch(url, {
+          headers: { 'X-Api-Key': apiKey },
+          signal: AbortSignal.timeout(9000),
+        });
+        if (!apiRes.ok) {
+          return respond(502, {
+            error: `polytech-schedule.ru вернул HTTP ${apiRes.status}. Проверьте ключ POLYTECH_API_KEY.`,
+          });
+        }
+        apiJson = await apiRes.json();
+      } catch {
+        return respond(502, { error: 'Не удалось получить данные от polytech-schedule.ru.' });
+      }
+
+      const daysObj = (apiJson && apiJson.days) || {};
+      const existingSubjects = await listItemsByPk(`g#${gId}#subjects`);
+      const subjByNorm = new Map();
+      for (const s of existingSubjects) {
+        subjByNorm.set(String(s.data.name || '').trim().toLowerCase(), s.data);
+        if (s.data.shortName) {
+          subjByNorm.set(String(s.data.shortName).trim().toLowerCase(), s.data);
+        }
+      }
+
+      const oldSchedule = await listItemsByPk(`g#${gId}#schedule`);
+      for (const row of oldSchedule) {
+        await deleteItem(`g#${gId}#schedule`, row.sk);
+      }
+
+      const teachersMap = new Map();
+      const colorList = ['indigo', 'emerald', 'sky', 'violet', 'amber', 'rose', 'teal'];
+      let colorIdx = existingSubjects.length;
+      let syncedCount = 0;
+
+      const sortedDates = Object.keys(daysObj).sort();
+      for (const dateStr of sortedDates) {
+        const day = daysObj[dateStr];
+        if (!day || !Array.isArray(day.lessons)) continue;
+        const jsDay = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+        const dayOfWeek = jsDay === 0 ? 7 : jsDay;
+        if (dayOfWeek > 6) continue;
+        const parity = String(day.week_type || '').toLowerCase().includes('знамен')
+          ? 'even'
+          : 'odd';
+
+        for (const lesson of day.lessons) {
+          if (!lesson || lesson.status === 'cancellation') continue;
+          const rawSub = String(lesson.subject || '').trim();
+          if (!rawSub) continue;
+          const normSub = rawSub.toLowerCase();
+          let subObj = subjByNorm.get(normSub);
+          if (!subObj) {
+            for (const [k, v] of subjByNorm.entries()) {
+              if (k.length >= 2 && normSub.includes(k)) {
+                subObj = v;
+                break;
+              }
+            }
+          }
+          if (!subObj) {
+            const subId = uid('sub');
+            subObj = {
+              id: subId,
+              name: rawSub.slice(0, 100),
+              shortName: rawSub.slice(0, 18),
+              teacher: String(lesson.teacher || 'Преподаватель').trim(),
+              color: colorList[colorIdx++ % colorList.length],
+              controlType: detectLessonType(rawSub) === 'exam' ? 'exam' : 'diff_credit',
+              hoursTotal: 72,
+            };
+            await upsertItem(`g#${gId}#subjects`, subId, subObj);
+            subjByNorm.set(normSub, subObj);
+          }
+
+          const teacherName = String(lesson.teacher || subObj.teacher || 'Преподаватель').trim();
+          const room = lesson.auditorium
+            ? String(lesson.auditorium).trim()
+            : lesson.campus === 'Дистант'
+              ? 'Онлайн'
+              : '—';
+          const building = mapCampusName(lesson.campus);
+
+          if (teacherName && teacherName !== 'Преподаватель') {
+            const existingT = teachersMap.get(teacherName) || {
+              subjects: new Set(),
+              offices: new Set(),
+            };
+            existingT.subjects.add(subObj.shortName || subObj.name);
+            if (room && room !== '—') existingT.offices.add(`${building}, ${room}`);
+            teachersMap.set(teacherName, existingT);
+          }
+
+          const entryId = uid('sch');
+          const savedEntry = {
+            id: entryId,
+            dayOfWeek,
+            pairNumber: Number(lesson.lesson_number) || 1,
+            subjectId: subObj.id,
+            type: detectLessonType(rawSub),
+            room,
+            building,
+            teacher: teacherName,
+            parity,
+            subgroup: lesson.subgroup === 1 || lesson.subgroup === 2 ? lesson.subgroup : null,
+            note:
+              lesson.status === 'replacement'
+                ? `Замена (${dateStr})${lesson.note ? ` · ${lesson.note}` : ''}`
+                : lesson.note || undefined,
+          };
+          await upsertItem(`g#${gId}#schedule`, entryId, savedEntry);
+          syncedCount += 1;
+        }
+      }
+
+      if (teachersMap.size > 0) {
+        const oldTeachers = await listItemsByPk(`g#${gId}#teachers`);
+        for (const t of oldTeachers) {
+          await deleteItem(`g#${gId}#teachers`, t.sk);
+        }
+        let ti = 1;
+        for (const [tName, metaT] of teachersMap.entries()) {
+          const tid = `t_ispo_${ti++}`;
+          await upsertItem(`g#${gId}#teachers`, tid, {
+            id: tid,
+            name: tName,
+            role: 'Преподаватель ИСПО СПбПУ',
+            subjects: Array.from(metaT.subjects).slice(0, 6),
+            office: Array.from(metaT.offices).slice(0, 3).join('; ') || 'Уточняется',
+          });
+        }
+      }
+
+      return respond(200, { ok: true, syncedLessons: syncedCount, teachers: teachersMap.size });
     }
 
     // --- SCHEDULE ---
