@@ -150,33 +150,55 @@ export const LESSON_TYPE_META = {
 export const ATTENDANCE_META = {
   P: {
     label: 'Был',
-    short: 'П',
+    short: '',
+    category: 'present' as const,
     className:
-      'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+      'border-transparent bg-transparent text-slate-300 hover:border-slate-200 hover:bg-slate-50 dark:text-slate-600 dark:hover:border-slate-700 dark:hover:bg-slate-800/60',
     hours: 0,
   },
-  N: {
-    label: 'Неуваж.',
-    short: 'Н',
+  B: {
+    label: 'Больничный / справка (уваж.)',
+    short: 'Б',
+    category: 'excused' as const,
     className:
-      'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+      'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/80 dark:bg-sky-950/60 dark:text-sky-300',
+    hours: 2,
+  },
+  Z: {
+    label: 'Заявление (уваж.)',
+    short: 'З',
+    category: 'excused' as const,
+    className:
+      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/80 dark:bg-amber-950/60 dark:text-amber-300',
     hours: 2,
   },
   U: {
-    label: 'Уважит.',
+    label: 'Уважительная',
     short: 'У',
+    category: 'excused' as const,
     className:
-      'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+      'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-800/80 dark:bg-teal-950/60 dark:text-teal-300',
+    hours: 2,
+  },
+  N: {
+    label: 'Без уваж. причины (неуваж.)',
+    short: 'Н',
+    category: 'unexcused' as const,
+    className:
+      'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800/80 dark:bg-rose-950/60 dark:text-rose-300',
     hours: 2,
   },
   O: {
-    label: 'Опоздал',
+    label: 'Объяснительная (считается как неуваж.)',
     short: 'О',
+    category: 'unexcused' as const,
     className:
-      'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800',
-    hours: 0,
+      'border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800/80 dark:bg-orange-950/60 dark:text-orange-300',
+    hours: 2,
   },
 } as const;
+
+export const ATTENDANCE_CYCLE_ORDER = ['P', 'N', 'B', 'Z', 'O'] as const;
 
 export const MATERIAL_CATEGORY_META = {
   notes: { label: 'Конспекты', color: 'indigo' },

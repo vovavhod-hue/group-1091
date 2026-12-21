@@ -933,10 +933,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const cycleAttendanceStatus = useCallback(
     async (sessionId: string, studentId: string) => {
-      const order: AttendanceStatus[] = ['P', 'N', 'U', 'O'];
+      const order: AttendanceStatus[] = ['P', 'N', 'B', 'Z', 'O'];
       const key = `${sessionId}::${studentId}`;
       const current = data.attendanceRecords[key] ?? 'P';
-      const next = order[(order.indexOf(current) + 1) % order.length];
+      const idx = order.indexOf(current);
+      const next = order[(idx + 1) % order.length];
       setData((prev) => ({ ...prev, attendanceRecords: { ...prev.attendanceRecords, [key]: next } }));
 
       if (IS_YANDEX_BACKEND) {

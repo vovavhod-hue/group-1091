@@ -407,7 +407,9 @@ module.exports.handler = async function (event, context) {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
       const key = `${body.sessionId}::${body.studentId}`;
       const status = body.status;
-      if (!['P', 'N', 'U', 'O'].includes(status)) return respond(400, { error: 'Неверный статус.' });
+      if (!['P', 'B', 'Z', 'U', 'N', 'O'].includes(status)) {
+        return respond(400, { error: 'Неверный статус.' });
+      }
       await upsertItem(`g#${gId}#attRecords`, key, { status });
       return respond(200, { ok: true });
     }

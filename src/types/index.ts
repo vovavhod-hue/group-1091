@@ -4,8 +4,9 @@ export type WeekParity = 'odd' | 'even';
 export type LessonParity = 'both' | WeekParity;
 export type LessonType = 'lecture' | 'practice' | 'lab' | 'exam';
 
-export type AttendanceStatus = 'P' | 'N' | 'U' | 'O';
-// P = Присутствовал, N = Неуважительная (н), U = Уважительная (у), O = Опоздание (о)
+export type AttendanceStatus = 'P' | 'B' | 'Z' | 'U' | 'N' | 'O';
+// P = Был (пустая ячейка), B = Больничный/справка (уваж., 2ч), Z = Заявление (уваж., 2ч),
+// U = Уважительная (legacy, 2ч), N = Без уваж. причины (неуваж., 2ч), O = Объяснительная (неуваж., 2ч)
 
 export type MaterialCategory = 'notes' | 'guide' | 'tickets' | 'template' | 'other';
 

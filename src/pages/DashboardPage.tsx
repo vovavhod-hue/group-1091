@@ -71,7 +71,7 @@ export function DashboardPage() {
     let missedHours = 0;
     for (const s of data.attendanceSessions) {
       const st = data.attendanceRecords[`${s.id}::${myStudentId}`] ?? 'P';
-      if (st === 'P' || st === 'O') attended += 1;
+      if (st === 'P') attended += 1;
       else missedHours += 2;
     }
     return {
