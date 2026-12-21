@@ -70,11 +70,10 @@ if (-not $dbJson) {
   $dbJson = yc ydb database get $DbName --format json
 }
 $db = $dbJson | ConvertFrom-Json
-$ydbEndpoint = $db.endpoint -replace '^grpcs://', ''
+$ydbEndpoint = ($db.endpoint -replace '^grpcs?://', '' -replace '\?.*$', '' -replace '/+$', '')
 $ydbDatabase = $db.database_path
 if (-not $ydbDatabase -and $db.endpoint -match '\?database=(.+)$') {
   $ydbDatabase = $matches[1]
-  $ydbEndpoint = ($db.endpoint -replace '^grpcs://', '' -replace '\?.*$', '')
 }
 Write-Host "YDB endpoint: $ydbEndpoint | database: $ydbDatabase" -ForegroundColor Green
 
@@ -160,7 +159,7 @@ Get-ChildItem -Recurse -File . | ForEach-Object {
     ".webmanifest" { "application/manifest+json; charset=utf-8" }
     default { "application/octet-stream" }
   }
-  yc storage s3api put-object --bucket $BucketName --key $rel --body "@$rel" --content-type $ct | Out-Null
+  yc storage s3api put-object --bucket $BucketName --key $rel --body $rel --content-type $ct | Out-Null
   if ($LASTEXITCODE -ne 0) { Pop-Location; Pop-Location; throw "Не удалось загрузить файл $rel" }
 }
 Pop-Location

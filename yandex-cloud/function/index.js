@@ -183,23 +183,25 @@ async function loadFullGroupState(user) {
   };
 }
 
-module.exports.handler = async function (event) {
+module.exports.handler = async function (event, context) {
   const method = (event.httpMethod || 'GET').toUpperCase();
   if (method === 'OPTIONS') {
     return { statusCode: 204, headers: CORS_HEADERS, isBase64Encoded: false, body: '' };
   }
 
   try {
-    await ensureInitialized();
-
     const qs = event.queryStringParameters || {};
     const body = method === 'POST' ? parseBody(event) : {};
     const action = qs.action || body.action || 'health';
 
-    // === PUBLIC ROUTES ===
+    // Проверка доступности функции без тяжёлой инициализации YDB
     if (action === 'health') {
       return respond(200, { ok: true, backend: 'yandex-cloud', region: 'ru-central1' });
     }
+
+    await ensureInitialized(context);
+
+    // === PUBLIC ROUTES ===
 
     if (action === 'groups') {
       const items = await listItemsByPk('groups');

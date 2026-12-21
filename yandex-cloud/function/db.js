@@ -1,7 +1,14 @@
 'use strict';
 
 const crypto = require('crypto');
-const { Driver, getCredentialsFromEnv, TypedValues } = require('ydb-sdk');
+const {
+  Driver,
+  TokenAuthService,
+  TypedValues,
+  TableDescription,
+  Column,
+  Types,
+} = require('ydb-sdk');
 const { hashPassword } = require('./auth');
 
 const DEFAULT_GROUP_ID = '24290907/1091';
@@ -17,6 +24,38 @@ const AVATAR_PALETTE = [
 
 let driverPromise = null;
 let initDone = false;
+let latestAccessToken = null;
+let latestTokenExpiresAt = 0;
+
+async function fetchMetadataToken() {
+  const res = await fetch(
+    'http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token',
+    { headers: { 'Metadata-Flavor': 'Google' } }
+  );
+  if (!res.ok) throw new Error(`Metadata token HTTP ${res.status}`);
+  const json = await res.json();
+  if (!json || !json.access_token) throw new Error('Metadata token missing access_token');
+  latestAccessToken = json.access_token;
+  latestTokenExpiresAt = Date.now() + Math.max(60, Number(json.expires_in || 3600) - 120) * 1000;
+  return latestAccessToken;
+}
+
+function setInvocationToken(context) {
+  if (context && context.token && context.token.access_token) {
+    latestAccessToken = context.token.access_token;
+    const ttlSec = Math.max(60, Number(context.token.expires_in || 3600) - 120);
+    latestTokenExpiresAt = Date.now() + ttlSec * 1000;
+  }
+}
+
+const dynamicAuthService = {
+  async getAuthMetadata() {
+    if (!latestAccessToken || Date.now() >= latestTokenExpiresAt) {
+      await fetchMetadataToken();
+    }
+    return new TokenAuthService(latestAccessToken).getAuthMetadata();
+  },
+};
 
 function uid(prefix) {
   return `${prefix}_${crypto.randomUUID()}`;
@@ -25,13 +64,18 @@ function uid(prefix) {
 function getDriver() {
   if (!driverPromise) {
     driverPromise = (async () => {
-      const endpoint = process.env.YDB_ENDPOINT;
-      const database = process.env.YDB_DATABASE;
-      if (!endpoint || !database) {
+      const rawEndpoint = (process.env.YDB_ENDPOINT || '').trim();
+      const endpoint = rawEndpoint.replace(/^grpcs?:\/\//, '').replace(/\/+$/, '');
+      const rawDb = (process.env.YDB_DATABASE || '').trim();
+      const database = rawDb.startsWith('/') ? rawDb : `/${rawDb}`;
+      if (!endpoint || !database || database === '/') {
         throw new Error('Не заданы YDB_ENDPOINT и YDB_DATABASE');
       }
-      const authService = getCredentialsFromEnv();
-      const driver = new Driver({ endpoint, database, authService });
+      const driver = new Driver({
+        endpoint: `grpcs://${endpoint}`,
+        database,
+        authService: dynamicAuthService,
+      });
       const ready = await driver.ready(10000);
       if (!ready) {
         driverPromise = null;
@@ -218,36 +262,50 @@ async function upsertUser(user) {
   );
 }
 
-async function ensureInitialized() {
+async function ensureInitialized(context) {
+  setInvocationToken(context);
   if (initDone) return;
   const driver = await getDriver();
 
-  await driver.tableClient.withSessionRetry(async (session) => {
-    await session.executeSchemeQuery(`
-      CREATE TABLE IF NOT EXISTS portal_users (
-        id Utf8,
-        email Utf8,
-        full_name Utf8,
-        group_id Utf8,
-        role Utf8,
-        subgroup Int32,
-        avatar_color Utf8,
-        password_hash Utf8,
-        created_at Utf8,
-        PRIMARY KEY (id),
-        INDEX idx_users_email GLOBAL ON (email),
-        INDEX idx_users_group GLOBAL ON (group_id)
-      );
-    `);
-    await session.executeSchemeQuery(`
-      CREATE TABLE IF NOT EXISTS portal_items (
-        pk Utf8,
-        sk Utf8,
-        payload Utf8,
-        updated_at Utf8,
-        PRIMARY KEY (pk, sk)
-      );
-    `);
+  await driver.tableClient.withSession(async (session) => {
+    try {
+      await session.describeTable('portal_users');
+    } catch {
+      const usersDesc = new TableDescription()
+        .withColumn(new Column('id', Types.optional(Types.UTF8)))
+        .withColumn(new Column('email', Types.optional(Types.UTF8)))
+        .withColumn(new Column('full_name', Types.optional(Types.UTF8)))
+        .withColumn(new Column('group_id', Types.optional(Types.UTF8)))
+        .withColumn(new Column('role', Types.optional(Types.UTF8)))
+        .withColumn(new Column('subgroup', Types.optional(Types.INT32)))
+        .withColumn(new Column('avatar_color', Types.optional(Types.UTF8)))
+        .withColumn(new Column('password_hash', Types.optional(Types.UTF8)))
+        .withColumn(new Column('created_at', Types.optional(Types.UTF8)))
+        .withPrimaryKey('id');
+      await session.createTable('portal_users', usersDesc);
+    }
+
+    let needsCreateItems = false;
+    try {
+      const desc = await session.describeTable('portal_items');
+      // Самовосстановление, если таблица была создана со старым одиночным ключом ['pk']
+      if (!desc.primaryKey || desc.primaryKey.length < 2) {
+        await session.dropTable('portal_items');
+        needsCreateItems = true;
+      }
+    } catch {
+      needsCreateItems = true;
+    }
+
+    if (needsCreateItems) {
+      const itemsDesc = new TableDescription()
+        .withColumn(new Column('pk', Types.optional(Types.UTF8)))
+        .withColumn(new Column('sk', Types.optional(Types.UTF8)))
+        .withColumn(new Column('payload', Types.optional(Types.UTF8)))
+        .withColumn(new Column('updated_at', Types.optional(Types.UTF8)))
+        .withPrimaryKeys('pk', 'sk');
+      await session.createTable('portal_items', itemsDesc);
+    }
   });
 
   // Автозаполнение стартовой группы 24290907/1091 (один раз)
