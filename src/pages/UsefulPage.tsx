@@ -14,6 +14,7 @@ import {
   Users,
   Vote,
 } from 'lucide-react';
+import { SATURDAY_BELL_SLOTS } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import {
   Badge,
@@ -348,33 +349,73 @@ export function UsefulPage() {
 
       {/* BELLS */}
       {tab === 'bells' && (
-        <Card className="max-w-2xl p-5">
-          <div className="space-y-2.5">
-            {data.bellSlots.map((slot) => (
-              <div
-                key={slot.number}
-                className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
-              >
-                <div className="flex items-center gap-3.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb] font-mono text-sm font-medium text-white">
-                    {slot.number}
-                  </span>
-                  <div>
-                    <div className="font-mono text-base font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
-                      {slot.start} — {slot.end}
-                    </div>
-                    <div className="text-xs text-[#6b6b70] dark:text-[#737373]">
-                      90 минут (2 академических часа)
+        <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
+          <Card className="p-5">
+            <h3 className="mb-3 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+              Понедельник – Пятница (3 курс, на базе 9 кл.)
+            </h3>
+            <div className="space-y-2.5">
+              {data.bellSlots.map((slot) => (
+                <div
+                  key={`wd-${slot.number}`}
+                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb] font-mono text-sm font-medium text-white">
+                      {slot.number}
+                    </span>
+                    <div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
+                        {slot.start} — {slot.end}
+                      </div>
+                      <div className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                        90 минут (2 урока)
+                      </div>
                     </div>
                   </div>
+                  <Badge className="border-[#171717]/10 bg-white text-[#525252] dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-[#a1a1a6]">
+                    {slot.number === 2 && slot.breakAfterMin >= 30
+                      ? `Обед ${slot.breakAfterMin} мин.`
+                      : slot.breakAfterMin > 0
+                        ? `Перемена ${slot.breakAfterMin} мин.`
+                        : 'Конец дня'}
+                  </Badge>
                 </div>
-                <Badge className="border-[#171717]/10 bg-white text-[#525252] dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-[#a1a1a6]">
-                  {slot.breakAfterMin > 0 ? `Перемена ${slot.breakAfterMin} мин.` : 'Конец дня'}
-                </Badge>
-              </div>
-            ))}
-          </div>
-        </Card>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <h3 className="mb-3 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+              Суббота
+            </h3>
+            <div className="space-y-2.5">
+              {SATURDAY_BELL_SLOTS.map((slot) => (
+                <div
+                  key={`sat-${slot.number}`}
+                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#171717] font-mono text-sm font-medium text-white dark:bg-[#ededed] dark:text-[#141415]">
+                      {slot.number}
+                    </span>
+                    <div>
+                      <div className="font-mono text-sm font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
+                        {slot.start} — {slot.end}
+                      </div>
+                      <div className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                        90 минут (2 урока)
+                      </div>
+                    </div>
+                  </div>
+                  <Badge className="border-[#171717]/10 bg-white text-[#525252] dark:border-[#ededed]/12 dark:bg-[#19191b] dark:text-[#a1a1a6]">
+                    {slot.breakAfterMin > 0 ? `Перемена ${slot.breakAfterMin} мин.` : 'Конец дня'}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
       )}
 
       {/* BUILDINGS */}

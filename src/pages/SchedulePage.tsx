@@ -12,7 +12,13 @@ import {
   Trash2,
   User,
 } from 'lucide-react';
-import { DAYS_OF_WEEK, LESSON_TYPE_META, SUBJECT_COLORS } from '../config/groups';
+import {
+  DAYS_OF_WEEK,
+  getBellSlotsForDay,
+  LESSON_TYPE_META,
+  SATURDAY_BELL_SLOTS,
+  SUBJECT_COLORS,
+} from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { getEffectiveDayOfWeek, pluralizeRu } from '../lib/utils';
 import { LessonParity, LessonType, ScheduleEntry } from '../types';
@@ -306,7 +312,9 @@ export function SchedulePage() {
             <div className="space-y-3">
               {dayLessons.map((lesson) => {
                 const sub = subjectMap[lesson.subjectId];
-                const slot = data.bellSlots.find((b) => b.number === lesson.pairNumber);
+                const slot = getBellSlotsForDay(lesson.dayOfWeek, data.bellSlots).find(
+                  (b) => b.number === lesson.pairNumber
+                );
                 const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
                 const typeMeta = LESSON_TYPE_META[lesson.type];
 
@@ -415,7 +423,9 @@ export function SchedulePage() {
                   <div className="space-y-2">
                     {lessons.map((l) => {
                       const sub = subjectMap[l.subjectId];
-                      const slot = data.bellSlots.find((b) => b.number === l.pairNumber);
+                      const slot = getBellSlotsForDay(l.dayOfWeek, data.bellSlots).find(
+                        (b) => b.number === l.pairNumber
+                      );
                       const typeMeta = LESSON_TYPE_META[l.type];
                       return (
                         <div
@@ -449,26 +459,64 @@ export function SchedulePage() {
 
       {/* Bells modal */}
       <Modal open={showBells} title="Расписание звонков" onClose={() => setShowBells(false)}>
-        <div className="space-y-2">
-          {data.bellSlots.map((slot) => (
-            <div
-              key={slot.number}
-              className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
-            >
-              <div className="flex items-center gap-3">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563eb]/10 font-mono text-xs font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
-                  {slot.number}
-                </span>
-                <span className="font-mono text-sm font-semibold tabular-nums text-[#171717] dark:text-[#ededed]">
-                  {slot.start} — {slot.end}
-                </span>
-              </div>
-              <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#737373]">
-                <Clock className="h-3.5 w-3.5" />
-                {slot.breakAfterMin > 0 ? `перемена ${slot.breakAfterMin} мин.` : 'конец дня'}
-              </span>
+        <div className="space-y-4">
+          <div>
+            <div className="mb-2 text-xs font-medium text-[#6b6b70] dark:text-[#85858b]">
+              Понедельник – Пятница (3 курс, на базе 9 кл.)
             </div>
-          ))}
+            <div className="space-y-2">
+              {data.bellSlots.map((slot) => (
+                <div
+                  key={`wd-${slot.number}`}
+                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-2.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563eb]/10 font-mono text-xs font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
+                      {slot.number}
+                    </span>
+                    <span className="font-mono text-sm font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
+                      {slot.start} — {slot.end}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                    <Clock className="h-3.5 w-3.5" />
+                    {slot.number === 2 && slot.breakAfterMin >= 30
+                      ? `обед ${slot.breakAfterMin} мин.`
+                      : slot.breakAfterMin > 0
+                        ? `перемена ${slot.breakAfterMin} мин.`
+                        : 'конец дня'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-xs font-medium text-[#6b6b70] dark:text-[#85858b]">
+              Суббота
+            </div>
+            <div className="space-y-2">
+              {SATURDAY_BELL_SLOTS.map((slot) => (
+                <div
+                  key={`sat-${slot.number}`}
+                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-2.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#171717]/8 font-mono text-xs font-medium text-[#525252] dark:bg-[#ededed]/10 dark:text-[#a1a1a6]">
+                      {slot.number}
+                    </span>
+                    <span className="font-mono text-sm font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
+                      {slot.start} — {slot.end}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                    <Clock className="h-3.5 w-3.5" />
+                    {slot.breakAfterMin > 0 ? `перемена ${slot.breakAfterMin} мин.` : 'конец дня'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </Modal>
 
@@ -505,7 +553,7 @@ export function SchedulePage() {
                 onChange={(e) => setFormPair(Number(e.target.value))}
                 className={inputClass}
               >
-                {data.bellSlots.map((s) => (
+                {getBellSlotsForDay(formDay, data.bellSlots).map((s) => (
                   <option key={s.number} value={s.number}>
                     {s.number} пара ({s.start}–{s.end})
                   </option>

@@ -1,3 +1,4 @@
+import { getBellSlotsForDay } from '../config/groups';
 import { BellSlot, GradeEntry, ScheduleEntry, WeekParity } from '../types';
 
 export function uid(prefix = 'id'): string {
@@ -97,6 +98,7 @@ export function getLivePairStatus(
   }
 
   const dayOfWeek = getEffectiveDayOfWeek(now);
+  const daySlots = getBellSlotsForDay(dayOfWeek, bellSlots);
   const todaysEntries = schedule
     .filter((e) => e.dayOfWeek === dayOfWeek && (e.parity === 'both' || e.parity === parity))
     .sort((a, b) => a.pairNumber - b.pairNumber);
@@ -109,14 +111,14 @@ export function getLivePairStatus(
 
   for (let i = 0; i < todaysEntries.length; i++) {
     const entry = todaysEntries[i];
-    const slot = bellSlots.find((s) => s.number === entry.pairNumber);
+    const slot = daySlots.find((s) => s.number === entry.pairNumber);
     if (!slot) continue;
     const start = parseTimeToMinutes(slot.start);
     const end = parseTimeToMinutes(slot.end);
 
     if (nowMin >= start && nowMin < end) {
       const nextEntry = todaysEntries[i + 1];
-      const nextSlot = nextEntry ? bellSlots.find((s) => s.number === nextEntry.pairNumber) : undefined;
+      const nextSlot = nextEntry ? daySlots.find((s) => s.number === nextEntry.pairNumber) : undefined;
       return {
         state: 'in_progress',
         currentEntry: entry,

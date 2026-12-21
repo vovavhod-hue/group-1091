@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   Circle,
 } from 'lucide-react';
-import { DAYS_OF_WEEK, LESSON_TYPE_META } from '../config/groups';
+import { DAYS_OF_WEEK, getBellSlotsForDay, LESSON_TYPE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import {
   avgTextClass,
@@ -264,7 +264,9 @@ export function DashboardPage() {
             <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
               {todayLessons.map((lesson) => {
                 const sub = subjectMap[lesson.subjectId];
-                const slot = data.bellSlots.find((b) => b.number === lesson.pairNumber);
+                const slot = getBellSlotsForDay(lesson.dayOfWeek, data.bellSlots).find(
+                  (b) => b.number === lesson.pairNumber
+                );
                 const typeMeta = LESSON_TYPE_META[lesson.type];
                 const isCurrent = liveStatus.currentEntry?.id === lesson.id;
 

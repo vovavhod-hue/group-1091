@@ -351,7 +351,7 @@ async function seedGroup(groupId, subtitle) {
     id: groupId,
     name: groupId,
     subtitle: subtitle || null,
-    semesterLabel: 'Осень 2026 · 2 курс',
+    semesterLabel: 'Осень 2026 · 3 курс',
     parityReferenceDate: '2026-09-07',
     telegramConfig: {
       botUsername: '',
@@ -363,12 +363,11 @@ async function seedGroup(groupId, subtitle) {
   });
 
   const bellSlots = [
-    { number: 1, start: '08:30', end: '10:00', breakAfterMin: 15 },
-    { number: 2, start: '10:15', end: '11:45', breakAfterMin: 30 },
-    { number: 3, start: '12:15', end: '13:45', breakAfterMin: 15 },
-    { number: 4, start: '14:00', end: '15:30', breakAfterMin: 15 },
-    { number: 5, start: '15:45', end: '17:15', breakAfterMin: 10 },
-    { number: 6, start: '17:25', end: '18:55', breakAfterMin: 0 },
+    { number: 1, start: '09:00', end: '10:30', breakAfterMin: 15 },
+    { number: 2, start: '10:45', end: '12:15', breakAfterMin: 35 },
+    { number: 3, start: '12:50', end: '14:20', breakAfterMin: 10 },
+    { number: 4, start: '14:30', end: '16:00', breakAfterMin: 10 },
+    { number: 5, start: '16:10', end: '17:40', breakAfterMin: 0 },
   ];
   await upsertItem(`g#${groupId}#meta`, 'bellSlots', bellSlots);
 
