@@ -1,0 +1,10 @@
+{
+  "name": "group-1091-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Serverless API для портала группы 24290907/1091 (Yandex Cloud Functions + YDB Serverless)",
+  "main": "index.js",
+  "dependencies": {
+    "ydb-sdk": "^5.9.0"
+  }
+}

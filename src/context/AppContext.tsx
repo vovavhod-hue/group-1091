@@ -1,6 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AVAILABLE_GROUPS, canManageRole, DEFAULT_BELL_SLOTS, DEFAULT_GROUP_ID } from '../config/groups';
 import { supabase, translateAuthError } from '../lib/supabase';
+import {
+  getYcToken,
+  IS_YANDEX_BACKEND,
+  setYcToken,
+  ycGet,
+  ycPost,
+  YcGroupsPayload,
+  YcStatePayload,
+} from '../lib/ycApi';
 import { getWeekParity } from '../lib/utils';
 import {
   exportStoreAsJson,
@@ -11,11 +20,14 @@ import {
 } from '../services/storage';
 import {
   Announcement,
+  AttendanceSession,
   AttendanceStatus,
   GradeEntry,
   GroupDataStore,
   GroupOption,
   HomeworkItem,
+  LabQueueEntry,
+  LabQueueTopic,
   LessonParity,
   LessonType,
   MaterialCategory,
@@ -199,20 +211,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [data.parityReferenceDate]
   );
 
-  // Sync theme
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     saveThemePreference(theme);
   }, [theme]);
 
-  // Hash routing sync
   useEffect(() => {
     const onHashChange = () => setRoute(parseHashRoute());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // PWA install prompt listener
   useEffect(() => {
     const standalone =
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -264,31 +273,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     await deferredPrompt.prompt();
     const res = await deferredPrompt.userChoice;
-    if (res.outcome === 'accepted') {
-      notify('Приложение установлено на устройство!');
-    }
+    if (res.outcome === 'accepted') notify('Приложение установлено на устройство!');
     setDeferredPrompt(null);
   }, [deferredPrompt, notify]);
 
-  // Load public groups list (for registration dropdown & settings)
+  const handleDbError = useCallback(
+    (err: { message?: string } | string | null | undefined, fallback = 'Не удалось сохранить изменения') => {
+      if (!err) return;
+      const msg = typeof err === 'string' ? err : err.message;
+      notify(msg ? translateAuthError(msg) : fallback, 'error');
+    },
+    [notify]
+  );
+
+  // =========================================================================
+  // FETCH GROUPS & STATE (Yandex Cloud OR Supabase)
+  // =========================================================================
   const fetchGroups = useCallback(async () => {
+    if (IS_YANDEX_BACKEND) {
+      const res = await ycGet<YcGroupsPayload>('groups');
+      if (res.ok && res.data?.groups?.length) {
+        setGroups(res.data.groups);
+      }
+      return;
+    }
     const { data: rows, error } = await supabase
       .from('groups')
       .select('id, name, subtitle')
       .order('id');
     if (!error && rows && rows.length > 0) {
-      setGroups(
-        rows.map((r) => ({
-          id: r.id,
-          name: r.name,
-          subtitle: r.subtitle ?? undefined,
-        }))
-      );
+      setGroups(rows.map((r) => ({ id: r.id, name: r.name, subtitle: r.subtitle ?? undefined })));
     }
   }, []);
 
-  // Load all data for signed-in user's group from Supabase
-  const loadGroupFromSupabase = useCallback(async (userId: string) => {
+  const loadFromYandex = useCallback(async () => {
+    setDataLoading(true);
+    const res = await ycGet<YcStatePayload>('group.state', true);
+    if (res.ok && res.data) {
+      setCurrentUser(res.data.user);
+      setData(res.data.data);
+      setIsOfflineFallback(false);
+      saveOfflineSnapshot(res.data.data);
+    } else if (res.status === 401) {
+      setYcToken(null);
+      setCurrentUser(null);
+    } else {
+      const cached = loadOfflineSnapshot(DEFAULT_GROUP_ID);
+      if (cached) {
+        setData(cached);
+        setIsOfflineFallback(true);
+      }
+      notify(res.error || 'Нет связи с сервером — показана сохранённая копия', 'info');
+    }
+    setDataLoading(false);
+  }, [notify]);
+
+  const loadFromSupabase = useCallback(async (userId: string) => {
     setDataLoading(true);
     try {
       const { data: profileRow, error: profileErr } = await supabase
@@ -296,10 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         .select('id, full_name, email, group_id, role, subgroup, avatar_color, created_at')
         .eq('id', userId)
         .single();
-
-      if (profileErr || !profileRow) {
-        throw profileErr ?? new Error('Профиль не найден');
-      }
+      if (profileErr || !profileRow) throw profileErr ?? new Error('Профиль не найден');
 
       const profile: UserProfile = {
         id: profileRow.id,
@@ -314,27 +351,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCurrentUser(profile);
 
       const gId = profile.groupId;
-
       const [
-        groupMetaRes,
-        profilesRes,
-        subjectsRes,
-        bellsRes,
-        scheduleRes,
-        announcementsRes,
-        gradesRes,
-        attSessionsRes,
-        attRecordsRes,
-        homeworkRes,
-        hwDoneRes,
-        labTopicsRes,
-        labQueueRes,
-        materialsRes,
-        pollsRes,
-        pollOptionsRes,
-        pollVotesRes,
-        teachersRes,
-        buildingsRes,
+        groupMetaRes, profilesRes, subjectsRes, bellsRes, scheduleRes, announcementsRes,
+        gradesRes, attSessionsRes, attRecordsRes, homeworkRes, hwDoneRes, labTopicsRes,
+        labQueueRes, materialsRes, pollsRes, pollOptionsRes, pollVotesRes, teachersRes, buildingsRes,
       ] = await Promise.all([
         supabase.from('groups').select('*').eq('id', gId).single(),
         supabase.from('profiles').select('id, full_name, email, role, subgroup, avatar_color').eq('group_id', gId).order('full_name'),
@@ -367,19 +387,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         subgroup: (p.subgroup === 2 ? 2 : 1) as 1 | 2,
         avatarColor: p.avatar_color,
       }));
-
       const attendanceRecords: Record<string, AttendanceStatus> = {};
       for (const r of attRecordsRes.data ?? []) {
         attendanceRecords[`${r.session_id}::${r.student_id}`] = r.status as AttendanceStatus;
       }
-
       const votesByOption = new Map<string, string[]>();
       for (const v of pollVotesRes.data ?? []) {
         const list = votesByOption.get(v.option_id) ?? [];
         list.push(v.user_id);
         votesByOption.set(v.option_id, list);
       }
-
       const polls: PollItem[] = (pollsRes.data ?? []).map((p) => ({
         id: p.id,
         question: p.question,
@@ -390,11 +407,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         closed: Boolean(p.closed),
         options: (pollOptionsRes.data ?? [])
           .filter((o) => o.poll_id === p.id)
-          .map((o) => ({
-            id: o.id,
-            text: o.text,
-            voterIds: votesByOption.get(o.id) ?? [],
-          })),
+          .map((o) => ({ id: o.id, text: o.text, voterIds: votesByOption.get(o.id) ?? [] })),
       }));
 
       const nextData: GroupDataStore = {
@@ -402,121 +415,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         semesterLabel: groupMeta?.semester_label ?? 'Осень 2026 · 2 курс',
         parityReferenceDate: groupMeta?.parity_reference_date ?? '2026-09-07',
         subjects: (subjectsRes.data ?? []).map((s) => ({
-          id: s.id,
-          name: s.name,
-          shortName: s.short_name,
-          teacher: s.teacher,
-          color: s.color,
-          controlType: s.control_type,
-          hoursTotal: s.hours_total,
+          id: s.id, name: s.name, shortName: s.short_name, teacher: s.teacher,
+          color: s.color, controlType: s.control_type, hoursTotal: s.hours_total,
         })),
         students,
-        bellSlots:
-          bellsRes.data && bellsRes.data.length > 0
-            ? bellsRes.data.map((b) => ({
-                number: b.pair_number,
-                start: b.start_time,
-                end: b.end_time,
-                breakAfterMin: b.break_after_min,
-              }))
-            : DEFAULT_BELL_SLOTS,
+        bellSlots: bellsRes.data && bellsRes.data.length > 0
+          ? bellsRes.data.map((b) => ({ number: b.pair_number, start: b.start_time, end: b.end_time, breakAfterMin: b.break_after_min }))
+          : DEFAULT_BELL_SLOTS,
         schedule: (scheduleRes.data ?? []).map((e) => ({
-          id: e.id,
-          dayOfWeek: e.day_of_week,
-          pairNumber: e.pair_number,
-          subjectId: e.subject_id,
-          type: e.lesson_type as LessonType,
-          room: e.room,
-          building: e.building,
-          teacher: e.teacher,
-          parity: e.parity as LessonParity,
-          subgroup: e.subgroup as 1 | 2 | null | undefined,
-          note: e.note ?? undefined,
+          id: e.id, dayOfWeek: e.day_of_week, pairNumber: e.pair_number, subjectId: e.subject_id,
+          type: e.lesson_type as LessonType, room: e.room, building: e.building, teacher: e.teacher,
+          parity: e.parity as LessonParity, subgroup: e.subgroup as 1 | 2 | null | undefined, note: e.note ?? undefined,
         })),
         announcements: (announcementsRes.data ?? []).map((a) => ({
-          id: a.id,
-          title: a.title,
-          body: a.body,
-          kind: a.kind,
-          pinned: Boolean(a.pinned),
-          dateTag: a.date_tag ?? undefined,
-          authorName: a.author_name,
-          createdAt: a.created_at,
+          id: a.id, title: a.title, body: a.body, kind: a.kind, pinned: Boolean(a.pinned),
+          dateTag: a.date_tag ?? undefined, authorName: a.author_name, createdAt: a.created_at,
         })),
         grades: (gradesRes.data ?? []).map((g) => ({
-          id: g.id,
-          studentId: g.student_id,
-          subjectId: g.subject_id,
-          value: g.value as 2 | 3 | 4 | 5,
-          label: g.label,
-          date: g.grade_date,
-          weight: Number(g.weight ?? 1),
+          id: g.id, studentId: g.student_id, subjectId: g.subject_id, value: g.value as 2 | 3 | 4 | 5,
+          label: g.label, date: g.grade_date, weight: Number(g.weight ?? 1),
         })),
         attendanceSessions: (attSessionsRes.data ?? []).map((s) => ({
-          id: s.id,
-          date: s.session_date,
-          pairNumber: s.pair_number,
-          subjectId: s.subject_id,
-          topic: s.topic ?? undefined,
+          id: s.id, date: s.session_date, pairNumber: s.pair_number, subjectId: s.subject_id, topic: s.topic ?? undefined,
         })),
         attendanceRecords,
         homework: (homeworkRes.data ?? []).map((h) => ({
-          id: h.id,
-          subjectId: h.subject_id,
-          title: h.title,
-          description: h.description ?? '',
-          dueDate: h.due_date,
-          priority: h.priority,
-          link: h.link ?? undefined,
-          linkLabel: h.link_label ?? undefined,
-          createdBy: h.created_by_name,
-          createdAt: String(h.created_at).slice(0, 10),
+          id: h.id, subjectId: h.subject_id, title: h.title, description: h.description ?? '',
+          dueDate: h.due_date, priority: h.priority, link: h.link ?? undefined,
+          linkLabel: h.link_label ?? undefined, createdBy: h.created_by_name, createdAt: String(h.created_at).slice(0, 10),
         })),
         homeworkDoneIds: (hwDoneRes.data ?? []).map((x) => x.homework_id),
         labTopics: (labTopicsRes.data ?? []).map((t) => ({
-          id: t.id,
-          subjectId: t.subject_id,
-          title: t.title,
-          dueNote: t.due_note ?? undefined,
+          id: t.id, subjectId: t.subject_id, title: t.title, dueNote: t.due_note ?? undefined,
         })),
         labQueue: (labQueueRes.data ?? []).map((q) => ({
-          id: q.id,
-          topicId: q.topic_id,
-          studentId: q.student_id,
-          studentName: q.student_name,
-          joinedAt: q.joined_at,
-          status: q.status,
-          comment: q.comment ?? undefined,
+          id: q.id, topicId: q.topic_id, studentId: q.student_id, studentName: q.student_name,
+          joinedAt: q.joined_at, status: q.status, comment: q.comment ?? undefined,
         })),
         materials: (materialsRes.data ?? []).map((m) => ({
-          id: m.id,
-          subjectId: m.subject_id,
-          title: m.title,
-          category: m.category as MaterialCategory,
-          description: m.description ?? '',
-          url: m.url,
-          formatLabel: m.format_label,
-          addedBy: m.added_by_name,
-          addedById: m.added_by ?? undefined,
-          addedAt: String(m.created_at).slice(0, 10),
+          id: m.id, subjectId: m.subject_id, title: m.title, category: m.category as MaterialCategory,
+          description: m.description ?? '', url: m.url, formatLabel: m.format_label,
+          addedBy: m.added_by_name, addedById: m.added_by ?? undefined, addedAt: String(m.created_at).slice(0, 10),
         })),
         polls,
         teachers: (teachersRes.data ?? []).map((t) => ({
-          id: t.id,
-          name: t.name,
-          role: t.role,
-          subjects: t.subjects ?? [],
-          email: t.email ?? undefined,
-          telegram: t.telegram ?? undefined,
-          office: t.office,
-          consultation: t.consultation ?? undefined,
+          id: t.id, name: t.name, role: t.role, subjects: t.subjects ?? [],
+          email: t.email ?? undefined, telegram: t.telegram ?? undefined, office: t.office, consultation: t.consultation ?? undefined,
         })),
         buildings: (buildingsRes.data ?? []).map((b) => ({
-          id: b.id,
-          building: b.building,
-          address: b.address,
-          rooms: b.rooms,
-          note: b.note ?? '',
+          id: b.id, building: b.building, address: b.address, rooms: b.rooms, note: b.note ?? '',
         })),
         telegramConfig: {
           botUsername: groupMeta?.telegram_config?.botUsername ?? '',
@@ -526,7 +473,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           notifyPolls: groupMeta?.telegram_config?.notifyPolls ?? false,
         },
       };
-
       setData(nextData);
       setIsOfflineFallback(false);
       saveOfflineSnapshot(nextData);
@@ -536,7 +482,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setData(cached);
         setIsOfflineFallback(true);
       }
-      notify('Нет связи с Supabase — показана последняя сохранённая копия', 'info');
+      notify('Нет связи с сервером — показана сохранённая копия', 'info');
     } finally {
       setDataLoading(false);
     }
@@ -544,26 +490,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshData = useCallback(async () => {
     await fetchGroups();
-    if (currentUser) {
-      await loadGroupFromSupabase(currentUser.id);
+    if (IS_YANDEX_BACKEND) {
+      if (getYcToken()) await loadFromYandex();
+    } else if (currentUser) {
+      await loadFromSupabase(currentUser.id);
     }
-  }, [fetchGroups, loadGroupFromSupabase, currentUser]);
+  }, [fetchGroups, loadFromYandex, loadFromSupabase, currentUser]);
 
-  // Init session & subscribe to auth state changes
+  // Init session
   useEffect(() => {
     let mounted = true;
-    fetchGroups();
+    void fetchGroups();
 
-    supabase.auth.getSession().then(async ({ data: sessionRes }) => {
-      if (!mounted) return;
-      const user = sessionRes.session?.user;
-      if (user) {
-        await loadGroupFromSupabase(user.id);
+    if (IS_YANDEX_BACKEND) {
+      const token = getYcToken();
+      if (token) {
+        loadFromYandex().finally(() => {
+          if (mounted) setAuthLoading(false);
+        });
       } else {
-        setCurrentUser(null);
+        setAuthLoading(false);
       }
-      setAuthLoading(false);
-    });
+      return () => {
+        mounted = false;
+      };
+    }
+
+    supabase.auth
+      .getSession()
+      .then(async ({ data: sessionRes }) => {
+        if (!mounted) return;
+        const user = sessionRes.session?.user;
+        if (user) await loadFromSupabase(user.id);
+        else setCurrentUser(null);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (mounted) setAuthLoading(false);
+      });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
@@ -573,7 +537,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (event === 'SIGNED_IN') {
-        void loadGroupFromSupabase(session.user.id);
+        void loadFromSupabase(session.user.id);
       }
     });
 
@@ -581,85 +545,95 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [fetchGroups, loadGroupFromSupabase]);
+  }, [fetchGroups, loadFromYandex, loadFromSupabase]);
 
-  // Helper to show error from Supabase cleanly
-  const handleDbError = useCallback(
-    (err: { message?: string } | null | undefined, fallback = 'Не удалось сохранить изменения') => {
-      if (!err) return;
-      notify(err.message ? translateAuthError(err.message) : fallback, 'error');
-    },
-    [notify]
-  );
-
+  // =========================================================================
   // AUTH
+  // =========================================================================
   const login = useCallback(
     async (email: string, password: string): Promise<AuthResult> => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<YcStatePayload>(
+          'auth.login',
+          { email: email.trim().toLowerCase(), password },
+          false
+        );
+        if (!res.ok || !res.data?.token) {
+          return { ok: false, error: res.error || 'Ошибка входа.' };
+        }
+        setYcToken(res.data.token);
+        setCurrentUser(res.data.user);
+        setData(res.data.data);
+        saveOfflineSnapshot(res.data.data);
+        notify('Вы успешно вошли в портал');
+        return { ok: true };
+      }
+
       const { data: res, error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
-      if (error) {
-        return { ok: false, error: translateAuthError(error.message) };
-      }
+      if (error) return { ok: false, error: translateAuthError(error.message) };
       if (res.user) {
-        await loadGroupFromSupabase(res.user.id);
+        await loadFromSupabase(res.user.id);
         notify('Вы успешно вошли в портал');
       }
       return { ok: true };
     },
-    [loadGroupFromSupabase, notify]
+    [loadFromSupabase, notify]
   );
 
   const register = useCallback(
     async ({ name, email, password, groupId }: RegisterInput): Promise<AuthResult> => {
       const cleanName = name.trim();
       const cleanEmail = email.trim().toLowerCase();
+      if (cleanName.length < 2) return { ok: false, error: 'Введите имя и фамилию (минимум 2 символа).' };
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return { ok: false, error: 'Введите корректную электронную почту.' };
+      if (password.length < 6) return { ok: false, error: 'Пароль должен содержать минимум 6 символов.' };
+      if (!groups.some((g) => g.id === groupId)) return { ok: false, error: 'Выберите группу из списка.' };
 
-      if (cleanName.length < 2) {
-        return { ok: false, error: 'Введите имя и фамилию (минимум 2 символа).' };
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-        return { ok: false, error: 'Введите корректную электронную почту.' };
-      }
-      if (password.length < 6) {
-        return { ok: false, error: 'Пароль должен содержать минимум 6 символов.' };
-      }
-      if (!groups.some((g) => g.id === groupId)) {
-        return { ok: false, error: 'Выберите группу из списка.' };
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<YcStatePayload>(
+          'auth.register',
+          { name: cleanName, email: cleanEmail, password, groupId },
+          false
+        );
+        if (!res.ok || !res.data?.token) {
+          return { ok: false, error: res.error || 'Ошибка регистрации.' };
+        }
+        setYcToken(res.data.token);
+        setCurrentUser(res.data.user);
+        setData(res.data.data);
+        saveOfflineSnapshot(res.data.data);
+        notify(`Добро пожаловать в группу ${groupId}, ${cleanName}!`);
+        return { ok: true };
       }
 
       const { data: res, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
-        options: {
-          data: {
-            full_name: cleanName,
-            group_id: groupId,
-          },
-        },
+        options: { data: { full_name: cleanName, group_id: groupId } },
       });
-
-      if (error) {
-        return { ok: false, error: translateAuthError(error.message) };
-      }
-
+      if (error) return { ok: false, error: translateAuthError(error.message) };
       if (res.session && res.user) {
-        await loadGroupFromSupabase(res.user.id);
+        await loadFromSupabase(res.user.id);
         notify(`Добро пожаловать в группу ${groupId}, ${cleanName}!`);
         return { ok: true };
       }
-
       return {
         ok: true,
         info: 'Аккаунт создан! Подтвердите почту по ссылке из письма, после чего войдите во вкладке «Вход».',
       };
     },
-    [groups, loadGroupFromSupabase, notify]
+    [groups, loadFromSupabase, notify]
   );
 
   const logout = useCallback(async () => {
-    await supabase.auth.signOut();
+    if (IS_YANDEX_BACKEND) {
+      setYcToken(null);
+    } else {
+      await supabase.auth.signOut();
+    }
     setCurrentUser(null);
     setData(emptyGroupData(DEFAULT_GROUP_ID));
     notify('Вы вышли из аккаунта', 'info');
@@ -669,11 +643,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (name: string) => {
       const trimmed = name.trim();
       if (!currentUser || trimmed.length < 2) return;
-      const { error } = await supabase
-        .from('profiles')
-        .update({ full_name: trimmed })
-        .eq('id', currentUser.id);
-      if (error) return handleDbError(error);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('profile.update', { name: trimmed });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('profiles').update({ full_name: trimmed }).eq('id', currentUser.id);
+        if (error) return handleDbError(error);
+      }
       setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : prev));
       setData((prev) => ({
         ...prev,
@@ -686,25 +662,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [currentUser, handleDbError, notify]
   );
 
+  // =========================================================================
   // ADMIN
+  // =========================================================================
   const updateMemberRole = useCallback(
     async (userId: string, role: UserRole) => {
       if (!currentUser || currentUser.role !== 'admin') return;
-      const adminCount = data.students.filter((s) => s.role === 'admin').length;
-      const target = data.students.find((s) => s.id === userId);
-      if (target?.role === 'admin' && role !== 'admin' && adminCount <= 1) {
-        notify('Нельзя снять роль у единственного администратора', 'error');
-        return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('admin.setRole', { userId, role });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const adminCount = data.students.filter((s) => s.role === 'admin').length;
+        const target = data.students.find((s) => s.id === userId);
+        if (target?.role === 'admin' && role !== 'admin' && adminCount <= 1) {
+          notify('Нельзя снять роль у единственного администратора', 'error');
+          return;
+        }
+        const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
+        if (error) return handleDbError(error);
       }
-      const { error } = await supabase.from('profiles').update({ role }).eq('id', userId);
-      if (error) return handleDbError(error);
       setData((prev) => ({
         ...prev,
         students: prev.students.map((s) => (s.id === userId ? { ...s, role } : s)),
       }));
-      if (userId === currentUser.id) {
-        setCurrentUser((prev) => (prev ? { ...prev, role } : prev));
-      }
+      if (userId === currentUser.id) setCurrentUser((prev) => (prev ? { ...prev, role } : prev));
       notify('Роль участника обновлена');
     },
     [currentUser, data.students, handleDbError, notify]
@@ -714,12 +695,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (id: string, subtitle?: string): Promise<AuthResult> => {
       const cleanId = id.trim();
       if (!cleanId) return { ok: false, error: 'Введите номер группы.' };
-      const { error } = await supabase.from('groups').insert({
-        id: cleanId,
-        name: cleanId,
-        subtitle: subtitle?.trim() || null,
-      });
-      if (error) return { ok: false, error: translateAuthError(error.message) };
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('admin.addGroup', { id: cleanId, subtitle });
+        if (!res.ok) return { ok: false, error: res.error };
+      } else {
+        const { error } = await supabase.from('groups').insert({ id: cleanId, name: cleanId, subtitle: subtitle?.trim() || null });
+        if (error) return { ok: false, error: translateAuthError(error.message) };
+      }
       await fetchGroups();
       notify(`Группа ${cleanId} добавлена в список регистрации`);
       return { ok: true };
@@ -727,45 +709,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [fetchGroups, notify]
   );
 
+  // =========================================================================
   // SCHEDULE
+  // =========================================================================
   const addScheduleEntry = useCallback(
     async (entry: Omit<ScheduleEntry, 'id'>) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: ScheduleEntry }>('schedule.add', { entry });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, schedule: [...prev.schedule, res.data!.item] }));
+        notify('Пара добавлена в расписание');
+        return;
+      }
       const { data: row, error } = await supabase
         .from('schedule_entries')
         .insert({
-          group_id: data.groupId,
-          subject_id: entry.subjectId,
-          day_of_week: entry.dayOfWeek,
-          pair_number: entry.pairNumber,
-          lesson_type: entry.type,
-          room: entry.room,
-          building: entry.building,
-          teacher: entry.teacher,
-          parity: entry.parity,
-          subgroup: entry.subgroup ?? null,
-          note: entry.note ?? null,
+          group_id: data.groupId, subject_id: entry.subjectId, day_of_week: entry.dayOfWeek,
+          pair_number: entry.pairNumber, lesson_type: entry.type, room: entry.room,
+          building: entry.building, teacher: entry.teacher, parity: entry.parity,
+          subgroup: entry.subgroup ?? null, note: entry.note ?? null,
         })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        schedule: [
-          ...prev.schedule,
-          {
-            id: row.id,
-            dayOfWeek: row.day_of_week,
-            pairNumber: row.pair_number,
-            subjectId: row.subject_id,
-            type: row.lesson_type,
-            room: row.room,
-            building: row.building,
-            teacher: row.teacher,
-            parity: row.parity,
-            subgroup: row.subgroup,
-            note: row.note ?? undefined,
-          },
-        ],
+        schedule: [...prev.schedule, {
+          id: row.id, dayOfWeek: row.day_of_week, pairNumber: row.pair_number, subjectId: row.subject_id,
+          type: row.lesson_type, room: row.room, building: row.building, teacher: row.teacher,
+          parity: row.parity, subgroup: row.subgroup, note: row.note ?? undefined,
+        }],
       }));
       notify('Пара добавлена в расписание');
     },
@@ -774,26 +747,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateScheduleEntry = useCallback(
     async (entry: ScheduleEntry) => {
-      const { error } = await supabase
-        .from('schedule_entries')
-        .update({
-          subject_id: entry.subjectId,
-          day_of_week: entry.dayOfWeek,
-          pair_number: entry.pairNumber,
-          lesson_type: entry.type,
-          room: entry.room,
-          building: entry.building,
-          teacher: entry.teacher,
-          parity: entry.parity,
-          subgroup: entry.subgroup ?? null,
-          note: entry.note ?? null,
-        })
-        .eq('id', entry.id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        schedule: prev.schedule.map((e) => (e.id === entry.id ? entry : e)),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('schedule.update', { entry });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase
+          .from('schedule_entries')
+          .update({
+            subject_id: entry.subjectId, day_of_week: entry.dayOfWeek, pair_number: entry.pairNumber,
+            lesson_type: entry.type, room: entry.room, building: entry.building, teacher: entry.teacher,
+            parity: entry.parity, subgroup: entry.subgroup ?? null, note: entry.note ?? null,
+          })
+          .eq('id', entry.id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, schedule: prev.schedule.map((e) => (e.id === entry.id ? entry : e)) }));
       notify('Пара обновлена');
     },
     [handleDbError, notify]
@@ -801,12 +769,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteScheduleEntry = useCallback(
     async (id: string) => {
-      const { error } = await supabase.from('schedule_entries').delete().eq('id', id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        schedule: prev.schedule.filter((e) => e.id !== id),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('schedule.delete', { id });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('schedule_entries').delete().eq('id', id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, schedule: prev.schedule.filter((e) => e.id !== id) }));
       notify('Пара удалена', 'info');
     },
     [handleDbError, notify]
@@ -814,51 +784,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setParityReferenceDate = useCallback(
     async (mondayISO: string) => {
-      const { error } = await supabase
-        .from('groups')
-        .update({ parity_reference_date: mondayISO })
-        .eq('id', data.groupId);
-      if (error) return handleDbError(error);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('group.updateMeta', { parityReferenceDate: mondayISO });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('groups').update({ parity_reference_date: mondayISO }).eq('id', data.groupId);
+        if (error) return handleDbError(error);
+      }
       setData((prev) => ({ ...prev, parityReferenceDate: mondayISO }));
       notify('Отсчёт чётности недель обновлён');
     },
     [data.groupId, handleDbError, notify]
   );
 
+  // =========================================================================
   // ANNOUNCEMENTS
+  // =========================================================================
   const addAnnouncement = useCallback(
     async (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => {
       if (!currentUser) return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: Announcement }>('announcement.add', { announcement: ann });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, announcements: [res.data!.item, ...prev.announcements] }));
+        notify('Объявление опубликовано');
+        return;
+      }
       const { data: row, error } = await supabase
         .from('announcements')
         .insert({
-          group_id: data.groupId,
-          title: ann.title,
-          body: ann.body,
-          kind: ann.kind,
-          pinned: Boolean(ann.pinned),
-          date_tag: ann.dateTag ?? null,
-          author_name: currentUser.name,
-          author_id: currentUser.id,
+          group_id: data.groupId, title: ann.title, body: ann.body, kind: ann.kind,
+          pinned: Boolean(ann.pinned), date_tag: ann.dateTag ?? null, author_name: currentUser.name, author_id: currentUser.id,
         })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        announcements: [
-          {
-            id: row.id,
-            title: row.title,
-            body: row.body,
-            kind: row.kind,
-            pinned: Boolean(row.pinned),
-            dateTag: row.date_tag ?? undefined,
-            authorName: row.author_name,
-            createdAt: row.created_at,
-          },
-          ...prev.announcements,
-        ],
+        announcements: [{
+          id: row.id, title: row.title, body: row.body, kind: row.kind, pinned: Boolean(row.pinned),
+          dateTag: row.date_tag ?? undefined, authorName: row.author_name, createdAt: row.created_at,
+        }, ...prev.announcements],
       }));
       notify('Объявление опубликовано');
     },
@@ -867,48 +833,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAnnouncement = useCallback(
     async (id: string) => {
-      const { error } = await supabase.from('announcements').delete().eq('id', id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        announcements: prev.announcements.filter((a) => a.id !== id),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('announcement.delete', { id });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('announcements').delete().eq('id', id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, announcements: prev.announcements.filter((a) => a.id !== id) }));
       notify('Объявление удалено', 'info');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // GRADES
+  // =========================================================================
   const addGrade = useCallback(
     async (grade: Omit<GradeEntry, 'id'>) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: GradeEntry }>('grade.add', { grade });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, grades: [...prev.grades, res.data!.item] }));
+        notify(`Оценка «${grade.value}» выставлена`);
+        return;
+      }
       const { data: row, error } = await supabase
         .from('grades')
         .insert({
-          group_id: data.groupId,
-          student_id: grade.studentId,
-          subject_id: grade.subjectId,
-          value: grade.value,
-          label: grade.label,
-          grade_date: grade.date,
-          weight: grade.weight ?? 1,
+          group_id: data.groupId, student_id: grade.studentId, subject_id: grade.subjectId,
+          value: grade.value, label: grade.label, grade_date: grade.date, weight: grade.weight ?? 1,
         })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        grades: [
-          ...prev.grades,
-          {
-            id: row.id,
-            studentId: row.student_id,
-            subjectId: row.subject_id,
-            value: row.value,
-            label: row.label,
-            date: row.grade_date,
-            weight: Number(row.weight ?? 1),
-          },
-        ],
+        grades: [...prev.grades, {
+          id: row.id, studentId: row.student_id, subjectId: row.subject_id, value: row.value,
+          label: row.label, date: row.grade_date, weight: Number(row.weight ?? 1),
+        }],
       }));
       notify(`Оценка «${grade.value}» выставлена`);
     },
@@ -917,60 +881,48 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGrade = useCallback(
     async (id: string) => {
-      const { error } = await supabase.from('grades').delete().eq('id', id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        grades: prev.grades.filter((g) => g.id !== id),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('grade.delete', { id });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('grades').delete().eq('id', id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, grades: prev.grades.filter((g) => g.id !== id) }));
       notify('Оценка удалена', 'info');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // ATTENDANCE
+  // =========================================================================
   const addAttendanceSession = useCallback(
     async (date: string, pairNumber: number, subjectId: string, topic?: string) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: AttendanceSession }>('attendance.addSession', { date, pairNumber, subjectId, topic });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        const item = res.data.item;
+        setData((prev) => ({ ...prev, attendanceSessions: [...prev.attendanceSessions, item] }));
+        notify('Пара добавлена в посещаемость');
+        return;
+      }
       const { data: ses, error } = await supabase
         .from('attendance_sessions')
-        .insert({
-          group_id: data.groupId,
-          session_date: date,
-          pair_number: pairNumber,
-          subject_id: subjectId,
-          topic: topic ?? null,
-        })
+        .insert({ group_id: data.groupId, session_date: date, pair_number: pairNumber, subject_id: subjectId, topic: topic ?? null })
         .select('*')
         .single();
       if (error || !ses) return handleDbError(error);
-
       const defaultRows = data.students.map((s) => ({
-        session_id: ses.id,
-        student_id: s.id,
-        group_id: data.groupId,
-        status: 'P' as AttendanceStatus,
+        session_id: ses.id, student_id: s.id, group_id: data.groupId, status: 'P' as AttendanceStatus,
       }));
-      if (defaultRows.length > 0) {
-        await supabase.from('attendance_records').upsert(defaultRows);
-      }
-
+      if (defaultRows.length > 0) await supabase.from('attendance_records').upsert(defaultRows);
       setData((prev) => {
         const nextRecords = { ...prev.attendanceRecords };
-        for (const s of prev.students) {
-          nextRecords[`${ses.id}::${s.id}`] = 'P';
-        }
+        for (const s of prev.students) nextRecords[`${ses.id}::${s.id}`] = 'P';
         return {
           ...prev,
-          attendanceSessions: [
-            ...prev.attendanceSessions,
-            {
-              id: ses.id,
-              date: ses.session_date,
-              pairNumber: ses.pair_number,
-              subjectId: ses.subject_id,
-              topic: ses.topic ?? undefined,
-            },
-          ],
+          attendanceSessions: [...prev.attendanceSessions, { id: ses.id, date: ses.session_date, pairNumber: ses.pair_number, subjectId: ses.subject_id, topic: ses.topic ?? undefined }],
           attendanceRecords: nextRecords,
         };
       });
@@ -985,23 +937,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const key = `${sessionId}::${studentId}`;
       const current = data.attendanceRecords[key] ?? 'P';
       const next = order[(order.indexOf(current) + 1) % order.length];
+      setData((prev) => ({ ...prev, attendanceRecords: { ...prev.attendanceRecords, [key]: next } }));
 
-      setData((prev) => ({
-        ...prev,
-        attendanceRecords: { ...prev.attendanceRecords, [key]: next },
-      }));
-
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('attendance.setStatus', { sessionId, studentId, status: next });
+        if (!res.ok) {
+          setData((prev) => ({ ...prev, attendanceRecords: { ...prev.attendanceRecords, [key]: current } }));
+          handleDbError(res.error);
+        }
+        return;
+      }
       const { error } = await supabase.from('attendance_records').upsert({
-        session_id: sessionId,
-        student_id: studentId,
-        group_id: data.groupId,
-        status: next,
+        session_id: sessionId, student_id: studentId, group_id: data.groupId, status: next,
       });
       if (error) {
-        setData((prev) => ({
-          ...prev,
-          attendanceRecords: { ...prev.attendanceRecords, [key]: current },
-        }));
+        setData((prev) => ({ ...prev, attendanceRecords: { ...prev.attendanceRecords, [key]: current } }));
         handleDbError(error);
       }
     },
@@ -1010,62 +960,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAttendanceSession = useCallback(
     async (sessionId: string) => {
-      const { error } = await supabase.from('attendance_sessions').delete().eq('id', sessionId);
-      if (error) return handleDbError(error);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('attendance.deleteSession', { id: sessionId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('attendance_sessions').delete().eq('id', sessionId);
+        if (error) return handleDbError(error);
+      }
       setData((prev) => {
         const nextRecords = { ...prev.attendanceRecords };
-        Object.keys(nextRecords).forEach((k) => {
-          if (k.startsWith(`${sessionId}::`)) delete nextRecords[k];
-        });
-        return {
-          ...prev,
-          attendanceSessions: prev.attendanceSessions.filter((s) => s.id !== sessionId),
-          attendanceRecords: nextRecords,
-        };
+        Object.keys(nextRecords).forEach((k) => { if (k.startsWith(`${sessionId}::`)) delete nextRecords[k]; });
+        return { ...prev, attendanceSessions: prev.attendanceSessions.filter((s) => s.id !== sessionId), attendanceRecords: nextRecords };
       });
       notify('Занятие удалено из посещаемости', 'info');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // HOMEWORK
+  // =========================================================================
   const addHomework = useCallback(
     async (item: Omit<HomeworkItem, 'id' | 'createdAt' | 'createdBy'>) => {
       if (!currentUser) return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: HomeworkItem }>('homework.add', { item });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, homework: [res.data!.item, ...prev.homework] }));
+        notify('Задание добавлено');
+        return;
+      }
       const { data: row, error } = await supabase
         .from('homework')
         .insert({
-          group_id: data.groupId,
-          subject_id: item.subjectId,
-          title: item.title,
-          description: item.description,
-          due_date: item.dueDate,
-          priority: item.priority,
-          link: item.link ?? null,
-          link_label: item.linkLabel ?? null,
-          created_by_name: currentUser.name,
-          created_by: currentUser.id,
+          group_id: data.groupId, subject_id: item.subjectId, title: item.title,
+          description: item.description, due_date: item.dueDate, priority: item.priority,
+          link: item.link ?? null, link_label: item.linkLabel ?? null,
+          created_by_name: currentUser.name, created_by: currentUser.id,
         })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        homework: [
-          {
-            id: row.id,
-            subjectId: row.subject_id,
-            title: row.title,
-            description: row.description ?? '',
-            dueDate: row.due_date,
-            priority: row.priority,
-            link: row.link ?? undefined,
-            linkLabel: row.link_label ?? undefined,
-            createdBy: row.created_by_name,
-            createdAt: String(row.created_at).slice(0, 10),
-          },
-          ...prev.homework,
-        ],
+        homework: [{
+          id: row.id, subjectId: row.subject_id, title: row.title, description: row.description ?? '',
+          dueDate: row.due_date, priority: row.priority, link: row.link ?? undefined,
+          linkLabel: row.link_label ?? undefined, createdBy: row.created_by_name, createdAt: String(row.created_at).slice(0, 10),
+        }, ...prev.homework],
       }));
       notify('Задание добавлено');
     },
@@ -1074,12 +1016,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteHomework = useCallback(
     async (id: string) => {
-      const { error } = await supabase.from('homework').delete().eq('id', id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        homework: prev.homework.filter((h) => h.id !== id),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('homework.delete', { id });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('homework').delete().eq('id', id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, homework: prev.homework.filter((h) => h.id !== id) }));
       notify('Задание удалено', 'info');
     },
     [handleDbError, notify]
@@ -1095,41 +1039,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? prev.homeworkDoneIds.filter((id) => id !== homeworkId)
           : [...prev.homeworkDoneIds, homeworkId],
       }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('homework.toggleDone', { homeworkId });
+        if (!res.ok) handleDbError(res.error);
+        return;
+      }
       const { error } = isDone
-        ? await supabase
-            .from('homework_completions')
-            .delete()
-            .eq('homework_id', homeworkId)
-            .eq('user_id', currentUser.id)
-        : await supabase.from('homework_completions').insert({
-            homework_id: homeworkId,
-            user_id: currentUser.id,
-          });
+        ? await supabase.from('homework_completions').delete().eq('homework_id', homeworkId).eq('user_id', currentUser.id)
+        : await supabase.from('homework_completions').insert({ homework_id: homeworkId, user_id: currentUser.id });
       if (error) handleDbError(error);
     },
     [currentUser, data.homeworkDoneIds, handleDbError]
   );
 
+  // =========================================================================
   // LAB QUEUE
+  // =========================================================================
   const addLabTopic = useCallback(
     async (subjectId: string, title: string, dueNote?: string) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: LabQueueTopic }>('queue.addTopic', { subjectId, title, dueNote });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, labTopics: [...prev.labTopics, res.data!.item] }));
+        notify('Очередь на лабораторную создана');
+        return;
+      }
       const { data: row, error } = await supabase
         .from('lab_topics')
-        .insert({
-          group_id: data.groupId,
-          subject_id: subjectId,
-          title: title.trim(),
-          due_note: dueNote ?? null,
-        })
+        .insert({ group_id: data.groupId, subject_id: subjectId, title: title.trim(), due_note: dueNote ?? null })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        labTopics: [
-          ...prev.labTopics,
-          { id: row.id, subjectId: row.subject_id, title: row.title, dueNote: row.due_note ?? undefined },
-        ],
+        labTopics: [...prev.labTopics, { id: row.id, subjectId: row.subject_id, title: row.title, dueNote: row.due_note ?? undefined }],
       }));
       notify('Очередь на лабораторную создана');
     },
@@ -1139,40 +1082,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const joinLabQueue = useCallback(
     async (topicId: string, comment?: string) => {
       if (!currentUser) return;
-      const already = data.labQueue.some(
-        (e) => e.topicId === topicId && e.studentId === currentUser.id && e.status !== 'done'
-      );
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: LabQueueEntry }>('queue.join', { topicId, comment });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, labQueue: [...prev.labQueue, res.data!.item] }));
+        notify('Вы записались в очередь');
+        return;
+      }
+      const already = data.labQueue.some((e) => e.topicId === topicId && e.studentId === currentUser.id && e.status !== 'done');
       if (already) {
         notify('Вы уже стоите в этой очереди', 'info');
         return;
       }
       const { data: row, error } = await supabase
         .from('lab_queue_entries')
-        .insert({
-          group_id: data.groupId,
-          topic_id: topicId,
-          student_id: currentUser.id,
-          student_name: currentUser.name,
-          status: 'waiting',
-          comment: comment?.trim() || null,
-        })
+        .insert({ group_id: data.groupId, topic_id: topicId, student_id: currentUser.id, student_name: currentUser.name, status: 'waiting', comment: comment?.trim() || null })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        labQueue: [
-          ...prev.labQueue,
-          {
-            id: row.id,
-            topicId: row.topic_id,
-            studentId: row.student_id,
-            studentName: row.student_name,
-            joinedAt: row.joined_at,
-            status: row.status,
-            comment: row.comment ?? undefined,
-          },
-        ],
+        labQueue: [...prev.labQueue, {
+          id: row.id, topicId: row.topic_id, studentId: row.student_id, studentName: row.student_name,
+          joinedAt: row.joined_at, status: row.status, comment: row.comment ?? undefined,
+        }],
       }));
       notify('Вы записались в очередь');
     },
@@ -1181,12 +1114,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const leaveLabQueue = useCallback(
     async (entryId: string) => {
-      const { error } = await supabase.from('lab_queue_entries').delete().eq('id', entryId);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        labQueue: prev.labQueue.filter((e) => e.id !== entryId),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('queue.leave', { entryId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('lab_queue_entries').delete().eq('id', entryId);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, labQueue: prev.labQueue.filter((e) => e.id !== entryId) }));
       notify('Запись из очереди удалена', 'info');
     },
     [handleDbError, notify]
@@ -1199,14 +1134,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextWaiting = list.find((e) => e.status === 'waiting');
       if (!current && !nextWaiting) return;
 
-      if (current) {
-        await supabase.from('lab_queue_entries').update({ status: 'done' }).eq('id', current.id);
-      }
-      if (nextWaiting) {
-        await supabase
-          .from('lab_queue_entries')
-          .update({ status: 'current' })
-          .eq('id', nextWaiting.id);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('queue.callNext', { topicId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        if (current) await supabase.from('lab_queue_entries').update({ status: 'done' }).eq('id', current.id);
+        if (nextWaiting) await supabase.from('lab_queue_entries').update({ status: 'current' }).eq('id', nextWaiting.id);
       }
 
       setData((prev) => ({
@@ -1219,62 +1152,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       notify('Вызван следующий студент');
     },
-    [data.labQueue, notify]
+    [data.labQueue, handleDbError, notify]
   );
 
   const markQueueEntryDone = useCallback(
     async (entryId: string) => {
-      const { error } = await supabase
-        .from('lab_queue_entries')
-        .update({ status: 'done' })
-        .eq('id', entryId);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        labQueue: prev.labQueue.map((e) => (e.id === entryId ? { ...e, status: 'done' } : e)),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('queue.markDone', { entryId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('lab_queue_entries').update({ status: 'done' }).eq('id', entryId);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, labQueue: prev.labQueue.map((e) => (e.id === entryId ? { ...e, status: 'done' } : e)) }));
       notify('Отмечено как сдано');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // MATERIALS
+  // =========================================================================
   const addMaterial = useCallback(
     async (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy' | 'addedById'>) => {
       if (!currentUser) return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: MaterialItem }>('material.add', { item });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, materials: [res.data!.item, ...prev.materials] }));
+        notify('Материал добавлен в базу');
+        return;
+      }
       const { data: row, error } = await supabase
         .from('materials')
         .insert({
-          group_id: data.groupId,
-          subject_id: item.subjectId,
-          title: item.title,
-          category: item.category,
-          description: item.description,
-          url: item.url,
-          format_label: item.formatLabel,
-          added_by_name: currentUser.name,
-          added_by: currentUser.id,
+          group_id: data.groupId, subject_id: item.subjectId, title: item.title, category: item.category,
+          description: item.description, url: item.url, format_label: item.formatLabel,
+          added_by_name: currentUser.name, added_by: currentUser.id,
         })
         .select('*')
         .single();
       if (error || !row) return handleDbError(error);
       setData((prev) => ({
         ...prev,
-        materials: [
-          {
-            id: row.id,
-            subjectId: row.subject_id,
-            title: row.title,
-            category: row.category,
-            description: row.description ?? '',
-            url: row.url,
-            formatLabel: row.format_label,
-            addedBy: row.added_by_name,
-            addedById: row.added_by ?? undefined,
-            addedAt: String(row.created_at).slice(0, 10),
-          },
-          ...prev.materials,
-        ],
+        materials: [{
+          id: row.id, subjectId: row.subject_id, title: row.title, category: row.category,
+          description: row.description ?? '', url: row.url, formatLabel: row.format_label,
+          addedBy: row.added_by_name, addedById: row.added_by ?? undefined, addedAt: String(row.created_at).slice(0, 10),
+        }, ...prev.materials],
       }));
       notify('Материал добавлен в базу');
     },
@@ -1283,58 +1208,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deleteMaterial = useCallback(
     async (id: string) => {
-      const { error } = await supabase.from('materials').delete().eq('id', id);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        materials: prev.materials.filter((m) => m.id !== id),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('material.delete', { id });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('materials').delete().eq('id', id);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, materials: prev.materials.filter((m) => m.id !== id) }));
       notify('Материал удалён', 'info');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // POLLS
+  // =========================================================================
   const createPoll = useCallback(
     async (question: string, options: string[], description?: string) => {
       if (!currentUser) return;
       const cleanOpts = options.map((o) => o.trim()).filter(Boolean);
       if (question.trim().length < 3 || cleanOpts.length < 2) return;
 
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: PollItem }>('poll.create', { question, options: cleanOpts, description });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, polls: [res.data!.item, ...prev.polls] }));
+        notify('Опрос создан');
+        return;
+      }
       const { data: pollRow, error } = await supabase
         .from('polls')
-        .insert({
-          group_id: data.groupId,
-          question: question.trim(),
-          description: description?.trim() || null,
-          created_by_name: currentUser.name,
-          created_by: currentUser.id,
-        })
+        .insert({ group_id: data.groupId, question: question.trim(), description: description?.trim() || null, created_by_name: currentUser.name, created_by: currentUser.id })
         .select('*')
         .single();
       if (error || !pollRow) return handleDbError(error);
-
       const { data: optRows, error: optErr } = await supabase
         .from('poll_options')
         .insert(cleanOpts.map((text) => ({ poll_id: pollRow.id, text })))
         .select('id, text');
       if (optErr) return handleDbError(optErr);
-
       setData((prev) => ({
         ...prev,
-        polls: [
-          {
-            id: pollRow.id,
-            question: pollRow.question,
-            description: pollRow.description ?? undefined,
-            createdAt: String(pollRow.created_at).slice(0, 10),
-            createdBy: pollRow.created_by_name,
-            createdById: pollRow.created_by ?? undefined,
-            closed: false,
-            options: (optRows ?? []).map((o) => ({ id: o.id, text: o.text, voterIds: [] })),
-          },
-          ...prev.polls,
-        ],
+        polls: [{
+          id: pollRow.id, question: pollRow.question, description: pollRow.description ?? undefined,
+          createdAt: String(pollRow.created_at).slice(0, 10), createdBy: pollRow.created_by_name,
+          createdById: pollRow.created_by ?? undefined, closed: false,
+          options: (optRows ?? []).map((o) => ({ id: o.id, text: o.text, voterIds: [] })),
+        }, ...prev.polls],
       }));
       notify('Опрос создан');
     },
@@ -1344,11 +1265,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const votePoll = useCallback(
     async (pollId: string, optionId: string) => {
       if (!currentUser) return;
-      const { error } = await supabase.from('poll_votes').upsert({
-        poll_id: pollId,
-        option_id: optionId,
-        user_id: currentUser.id,
-      });
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: PollItem }>('poll.vote', { pollId, optionId });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, polls: prev.polls.map((p) => (p.id === pollId ? res.data!.item : p)) }));
+        notify('Голос учтён');
+        return;
+      }
+      const { error } = await supabase.from('poll_votes').upsert({ poll_id: pollId, option_id: optionId, user_id: currentUser.id });
       if (error) return handleDbError(error);
       setData((prev) => ({
         ...prev,
@@ -1358,9 +1282,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ...poll,
             options: poll.options.map((opt) => {
               const filtered = opt.voterIds.filter((id) => id !== currentUser.id);
-              return opt.id === optionId
-                ? { ...opt, voterIds: [...filtered, currentUser.id] }
-                : { ...opt, voterIds: filtered };
+              return opt.id === optionId ? { ...opt, voterIds: [...filtered, currentUser.id] } : { ...opt, voterIds: filtered };
             }),
           };
         }),
@@ -1374,16 +1296,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (pollId: string) => {
       const target = data.polls.find((p) => p.id === pollId);
       if (!target) return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: PollItem }>('poll.toggleClosed', { pollId });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({ ...prev, polls: prev.polls.map((p) => (p.id === pollId ? res.data!.item : p)) }));
+        notify('Статус опроса обновлён', 'info');
+        return;
+      }
       const nextClosed = !target.closed;
-      const { error } = await supabase
-        .from('polls')
-        .update({ closed: nextClosed })
-        .eq('id', pollId);
+      const { error } = await supabase.from('polls').update({ closed: nextClosed }).eq('id', pollId);
       if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        polls: prev.polls.map((p) => (p.id === pollId ? { ...p, closed: nextClosed } : p)),
-      }));
+      setData((prev) => ({ ...prev, polls: prev.polls.map((p) => (p.id === pollId ? { ...p, closed: nextClosed } : p)) }));
       notify('Статус опроса обновлён', 'info');
     },
     [data.polls, handleDbError, notify]
@@ -1391,27 +1314,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const deletePoll = useCallback(
     async (pollId: string) => {
-      const { error } = await supabase.from('polls').delete().eq('id', pollId);
-      if (error) return handleDbError(error);
-      setData((prev) => ({
-        ...prev,
-        polls: prev.polls.filter((p) => p.id !== pollId),
-      }));
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('poll.delete', { pollId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('polls').delete().eq('id', pollId);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({ ...prev, polls: prev.polls.filter((p) => p.id !== pollId) }));
       notify('Опрос удалён', 'info');
     },
     [handleDbError, notify]
   );
 
+  // =========================================================================
   // SETTINGS
+  // =========================================================================
   const updateSemesterLabel = useCallback(
     async (semesterLabel: string) => {
       const clean = semesterLabel.trim();
       if (!clean) return;
-      const { error } = await supabase
-        .from('groups')
-        .update({ semester_label: clean })
-        .eq('id', data.groupId);
-      if (error) return handleDbError(error);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('group.updateMeta', { semesterLabel: clean });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('groups').update({ semester_label: clean }).eq('id', data.groupId);
+        if (error) return handleDbError(error);
+      }
       setData((prev) => ({ ...prev, semesterLabel: clean }));
       notify('Название семестра сохранено');
     },
@@ -1420,11 +1349,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTelegramConfig = useCallback(
     async (telegramConfig: GroupDataStore['telegramConfig']) => {
-      const { error } = await supabase
-        .from('groups')
-        .update({ telegram_config: telegramConfig })
-        .eq('id', data.groupId);
-      if (error) return handleDbError(error);
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('group.updateMeta', { telegramConfig });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('groups').update({ telegram_config: telegramConfig }).eq('id', data.groupId);
+        if (error) return handleDbError(error);
+      }
       setData((prev) => ({ ...prev, telegramConfig }));
       notify('Настройки Telegram сохранены');
     },
@@ -1437,60 +1368,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [data, notify]);
 
   const value: AppContextValue = {
-    route,
-    navigate,
-    theme,
-    toggleTheme,
-    authLoading,
-    dataLoading,
-    isOfflineFallback,
-    currentUser,
-    groups,
-    data,
-    currentParity,
-    isAdmin,
-    canManage,
-    toasts,
-    dismissToast,
-    notify,
-    refreshData,
-    canInstallPwa: Boolean(deferredPrompt),
-    isPwaInstalled,
-    promptInstallPwa,
-    login,
-    register,
-    logout,
-    updateProfileName,
-    updateMemberRole,
-    addGroup,
-    addScheduleEntry,
-    updateScheduleEntry,
-    deleteScheduleEntry,
-    setParityReferenceDate,
-    addAnnouncement,
-    deleteAnnouncement,
-    addGrade,
-    deleteGrade,
-    addAttendanceSession,
-    cycleAttendanceStatus,
-    deleteAttendanceSession,
-    addHomework,
-    deleteHomework,
-    toggleHomeworkDone,
-    addLabTopic,
-    joinLabQueue,
-    leaveLabQueue,
-    callNextInQueue,
-    markQueueEntryDone,
-    addMaterial,
-    deleteMaterial,
-    createPoll,
-    votePoll,
-    togglePollClosed,
-    deletePoll,
-    updateSemesterLabel,
-    updateTelegramConfig,
-    exportData,
+    route, navigate, theme, toggleTheme, authLoading, dataLoading, isOfflineFallback,
+    currentUser, groups, data, currentParity, isAdmin, canManage, toasts, dismissToast,
+    notify, refreshData, canInstallPwa: Boolean(deferredPrompt), isPwaInstalled, promptInstallPwa,
+    login, register, logout, updateProfileName, updateMemberRole, addGroup,
+    addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
+    addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
+    addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
+    addHomework, deleteHomework, toggleHomeworkDone,
+    addLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
+    addMaterial, deleteMaterial, createPoll, votePoll, togglePollClosed, deletePoll,
+    updateSemesterLabel, updateTelegramConfig, exportData,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

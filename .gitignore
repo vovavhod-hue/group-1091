@@ -8,3 +8,4 @@ dist-ssr
 .DS_Store
 *.log
 *.tsbuildinfo
+yandex-cloud/function/node_modules

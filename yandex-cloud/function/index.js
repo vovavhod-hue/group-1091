@@ -1,0 +1,611 @@
+'use strict';
+
+const { hashPassword, verifyPassword, signToken, verifyToken } = require('./auth');
+const {
+  AVATAR_PALETTE,
+  uid,
+  query,
+  upsertItem,
+  deleteItem,
+  listItemsByPk,
+  getItem,
+  getUserByEmail,
+  getUserById,
+  listUsersByGroup,
+  upsertUser,
+  ensureInitialized,
+  seedGroup,
+} = require('./db');
+const { TypedValues } = require('ydb-sdk');
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN || '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Max-Age': '86400',
+};
+
+function respond(statusCode, bodyObj) {
+  return {
+    statusCode,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
+    },
+    isBase64Encoded: false,
+    body: JSON.stringify(bodyObj),
+  };
+}
+
+function canManage(role) {
+  return role === 'admin' || role === 'starosta' || role === 'deputy';
+}
+
+function makeShortName(fullName) {
+  const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]} ${parts[1][0]}.`;
+  return String(fullName || '').trim();
+}
+
+function mapUserPublic(u) {
+  return {
+    id: u.id,
+    name: u.full_name,
+    email: u.email,
+    groupId: u.group_id,
+    role: u.role,
+    subgroup: u.subgroup === 2 ? 2 : 1,
+    avatarColor: u.avatar_color || 'bg-indigo-600',
+    createdAt: u.created_at,
+  };
+}
+
+function parseBody(event) {
+  if (!event.body) return {};
+  const raw = event.isBase64Encoded
+    ? Buffer.from(event.body, 'base64').toString('utf8')
+    : event.body;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function extractBearer(headers) {
+  if (!headers) return null;
+  const auth = headers.Authorization || headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  return auth.slice(7).trim();
+}
+
+async function loadFullGroupState(user) {
+  const gId = user.group_id;
+  const [
+    groupMeta,
+    users,
+    bellSlots,
+    subjects,
+    schedule,
+    announcements,
+    grades,
+    attSessions,
+    attRecords,
+    homework,
+    hwDone,
+    labTopics,
+    labQueue,
+    materials,
+    polls,
+    teachers,
+    buildings,
+  ] = await Promise.all([
+    getItem('groups', gId),
+    listUsersByGroup(gId),
+    getItem(`g#${gId}#meta`, 'bellSlots'),
+    listItemsByPk(`g#${gId}#subjects`),
+    listItemsByPk(`g#${gId}#schedule`),
+    listItemsByPk(`g#${gId}#announcements`),
+    listItemsByPk(`g#${gId}#grades`),
+    listItemsByPk(`g#${gId}#attSessions`),
+    listItemsByPk(`g#${gId}#attRecords`),
+    listItemsByPk(`g#${gId}#homework`),
+    getItem(`u#${user.id}`, 'hwDone'),
+    listItemsByPk(`g#${gId}#labTopics`),
+    listItemsByPk(`g#${gId}#labQueue`),
+    listItemsByPk(`g#${gId}#materials`),
+    listItemsByPk(`g#${gId}#polls`),
+    listItemsByPk(`g#${gId}#teachers`),
+    listItemsByPk(`g#${gId}#buildings`),
+  ]);
+
+  const attRecordMap = {};
+  for (const r of attRecords) {
+    attRecordMap[r.sk] = r.data.status;
+  }
+
+  return {
+    user: mapUserPublic(user),
+    data: {
+      groupId: gId,
+      semesterLabel: (groupMeta && groupMeta.semesterLabel) || 'Осень 2026 · 2 курс',
+      parityReferenceDate: (groupMeta && groupMeta.parityReferenceDate) || '2026-09-07',
+      subjects: subjects.map((x) => x.data).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+      students: users
+        .map((u) => ({
+          id: u.id,
+          fullName: u.full_name,
+          shortName: makeShortName(u.full_name),
+          email: u.email,
+          role: u.role,
+          subgroup: u.subgroup === 2 ? 2 : 1,
+          avatarColor: u.avatar_color || 'bg-indigo-600',
+        }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName, 'ru')),
+      bellSlots: Array.isArray(bellSlots) ? bellSlots : [],
+      schedule: schedule
+        .map((x) => x.data)
+        .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.pairNumber - b.pairNumber),
+      announcements: announcements
+        .map((x) => x.data)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+      grades: grades.map((x) => x.data).sort((a, b) => String(a.date).localeCompare(String(b.date))),
+      attendanceSessions: attSessions
+        .map((x) => x.data)
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.pairNumber - b.pairNumber),
+      attendanceRecords: attRecordMap,
+      homework: homework
+        .map((x) => x.data)
+        .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate))),
+      homeworkDoneIds: Array.isArray(hwDone) ? hwDone : [],
+      labTopics: labTopics.map((x) => x.data),
+      labQueue: labQueue
+        .map((x) => x.data)
+        .sort((a, b) => String(a.joinedAt).localeCompare(String(b.joinedAt))),
+      materials: materials
+        .map((x) => x.data)
+        .sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt))),
+      polls: polls
+        .map((x) => x.data)
+        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+      teachers: teachers.map((x) => x.data).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+      buildings: buildings
+        .map((x) => x.data)
+        .sort((a, b) => a.building.localeCompare(b.building, 'ru')),
+      telegramConfig: (groupMeta && groupMeta.telegramConfig) || {
+        botUsername: '',
+        chatId: '',
+        notifyReplacements: true,
+        notifyHomework: true,
+        notifyPolls: false,
+      },
+    },
+  };
+}
+
+module.exports.handler = async function (event) {
+  const method = (event.httpMethod || 'GET').toUpperCase();
+  if (method === 'OPTIONS') {
+    return { statusCode: 204, headers: CORS_HEADERS, isBase64Encoded: false, body: '' };
+  }
+
+  try {
+    await ensureInitialized();
+
+    const qs = event.queryStringParameters || {};
+    const body = method === 'POST' ? parseBody(event) : {};
+    const action = qs.action || body.action || 'health';
+
+    // === PUBLIC ROUTES ===
+    if (action === 'health') {
+      return respond(200, { ok: true, backend: 'yandex-cloud', region: 'ru-central1' });
+    }
+
+    if (action === 'groups') {
+      const items = await listItemsByPk('groups');
+      const groups = items
+        .map((x) => ({
+          id: x.data.id,
+          name: x.data.name,
+          subtitle: x.data.subtitle || undefined,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id));
+      return respond(200, { groups });
+    }
+
+    if (action === 'auth.register') {
+      const name = String(body.name || '').trim();
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const groupId = String(body.groupId || '').trim();
+
+      if (name.length < 2) return respond(400, { error: 'Введите имя и фамилию (минимум 2 символа).' });
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return respond(400, { error: 'Укажите корректную электронную почту.' });
+      }
+      if (password.length < 6) return respond(400, { error: 'Пароль должен быть минимум 6 символов.' });
+
+      const group = await getItem('groups', groupId);
+      if (!group) return respond(400, { error: 'Выбранная группа не найдена.' });
+
+      const existing = await getUserByEmail(email);
+      if (existing) {
+        return respond(409, { error: 'Аккаунт с такой почтой уже зарегистрирован.' });
+      }
+
+      const id = uid('usr');
+      const newUser = {
+        id,
+        email,
+        full_name: name,
+        group_id: groupId,
+        role: 'student', // Роль при регистрации всегда 'student'
+        subgroup: 1,
+        avatar_color: AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)],
+        password_hash: hashPassword(password),
+        created_at: new Date().toISOString(),
+      };
+      await upsertUser(newUser);
+
+      const token = signToken({ id, email, groupId });
+      const state = await loadFullGroupState(newUser);
+      return respond(201, { token, ...state });
+    }
+
+    if (action === 'auth.login') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+      const user = await getUserByEmail(email);
+      if (!user || !verifyPassword(password, user.password_hash)) {
+        return respond(401, { error: 'Неверная почта или пароль.' });
+      }
+      const token = signToken({ id: user.id, email: user.email, groupId: user.group_id });
+      const state = await loadFullGroupState(user);
+      return respond(200, { token, ...state });
+    }
+
+    // === AUTHENTICATED ROUTES ===
+    const token = extractBearer(event.headers);
+    const decoded = verifyToken(token);
+    if (!decoded) return respond(401, { error: 'Требуется вход в аккаунт.' });
+
+    const user = await getUserById(decoded.sub);
+    if (!user) return respond(401, { error: 'Аккаунт не найден.' });
+
+    const gId = user.group_id;
+    const isAdmin = user.role === 'admin';
+    const isManager = canManage(user.role);
+
+    if (action === 'group.state') {
+      const state = await loadFullGroupState(user);
+      return respond(200, state);
+    }
+
+    if (action === 'profile.update') {
+      const fullName = String(body.name || '').trim();
+      if (fullName.length < 2) return respond(400, { error: 'Минимум 2 символа.' });
+      await query(
+        `DECLARE $id AS Utf8; DECLARE $name AS Utf8; UPDATE portal_users SET full_name = $name WHERE id = $id;`,
+        { $id: TypedValues.utf8(user.id), $name: TypedValues.utf8(fullName) }
+      );
+      return respond(200, { ok: true });
+    }
+
+    // --- ADMIN ONLY ---
+    if (action === 'admin.setRole') {
+      if (!isAdmin) return respond(403, { error: 'Только администратор может менять роли.' });
+      const targetId = String(body.userId || '');
+      const nextRole = String(body.role || '');
+      if (!['admin', 'starosta', 'deputy', 'student'].includes(nextRole)) {
+        return respond(400, { error: 'Недопустимая роль.' });
+      }
+      const members = await listUsersByGroup(gId);
+      const target = members.find((m) => m.id === targetId);
+      if (!target) return respond(404, { error: 'Участник не найден.' });
+
+      const adminsCount = members.filter((m) => m.role === 'admin').length;
+      if (target.role === 'admin' && nextRole !== 'admin' && adminsCount <= 1) {
+        return respond(400, { error: 'Нельзя снять роль у единственного администратора.' });
+      }
+      await query(
+        `DECLARE $id AS Utf8; DECLARE $role AS Utf8; UPDATE portal_users SET role = $role WHERE id = $id;`,
+        { $id: TypedValues.utf8(targetId), $role: TypedValues.utf8(nextRole) }
+      );
+      return respond(200, { ok: true });
+    }
+
+    if (action === 'admin.addGroup') {
+      if (!isAdmin) return respond(403, { error: 'Только администратор может добавлять группы.' });
+      const groupId = String(body.id || '').trim();
+      const subtitle = String(body.subtitle || '').trim();
+      if (!groupId) return respond(400, { error: 'Введите номер группы.' });
+      const exists = await getItem('groups', groupId);
+      if (exists) return respond(409, { error: 'Такая группа уже существует.' });
+      await seedGroup(groupId, subtitle);
+      return respond(201, { ok: true });
+    }
+
+    // --- GROUP META ---
+    if (action === 'group.updateMeta') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const current = (await getItem('groups', gId)) || { id: gId, name: gId };
+      const updated = {
+        ...current,
+        ...(body.semesterLabel !== undefined ? { semesterLabel: String(body.semesterLabel).trim() || current.semesterLabel } : {}),
+        ...(body.parityReferenceDate !== undefined ? { parityReferenceDate: String(body.parityReferenceDate) } : {}),
+        ...(body.telegramConfig !== undefined ? { telegramConfig: body.telegramConfig } : {}),
+      };
+      await upsertItem('groups', gId, updated);
+      return respond(200, { ok: true });
+    }
+
+    // --- SCHEDULE ---
+    if (action === 'schedule.add' || action === 'schedule.update') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const entry = body.entry || {};
+      const id = action === 'schedule.update' && entry.id ? String(entry.id) : uid('sch');
+      const saved = { ...entry, id };
+      await upsertItem(`g#${gId}#schedule`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'schedule.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#schedule`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+
+    // --- ANNOUNCEMENTS ---
+    if (action === 'announcement.add') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = uid('ann');
+      const saved = {
+        ...(body.announcement || {}),
+        id,
+        authorName: user.full_name,
+        createdAt: new Date().toISOString(),
+      };
+      await upsertItem(`g#${gId}#announcements`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'announcement.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#announcements`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+
+    // --- GRADES ---
+    if (action === 'grade.add') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = uid('gr');
+      const saved = { ...(body.grade || {}), id };
+      await upsertItem(`g#${gId}#grades`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'grade.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#grades`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+
+    // --- ATTENDANCE ---
+    if (action === 'attendance.addSession') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = uid('att');
+      const saved = {
+        id,
+        date: body.date,
+        pairNumber: Number(body.pairNumber),
+        subjectId: body.subjectId,
+        topic: body.topic || undefined,
+      };
+      await upsertItem(`g#${gId}#attSessions`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'attendance.setStatus') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const key = `${body.sessionId}::${body.studentId}`;
+      const status = body.status;
+      if (!['P', 'N', 'U', 'O'].includes(status)) return respond(400, { error: 'Неверный статус.' });
+      await upsertItem(`g#${gId}#attRecords`, key, { status });
+      return respond(200, { ok: true });
+    }
+    if (action === 'attendance.deleteSession') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const sessionId = String(body.id || '');
+      await deleteItem(`g#${gId}#attSessions`, sessionId);
+      const records = await listItemsByPk(`g#${gId}#attRecords`);
+      for (const r of records) {
+        if (r.sk.startsWith(`${sessionId}::`)) {
+          await deleteItem(`g#${gId}#attRecords`, r.sk);
+        }
+      }
+      return respond(200, { ok: true });
+    }
+
+    // --- HOMEWORK ---
+    if (action === 'homework.add') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = uid('hw');
+      const saved = {
+        ...(body.item || {}),
+        id,
+        createdBy: user.full_name,
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      await upsertItem(`g#${gId}#homework`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'homework.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#homework`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+    if (action === 'homework.toggleDone') {
+      const homeworkId = String(body.homeworkId || '');
+      const existing = (await getItem(`u#${user.id}`, 'hwDone')) || [];
+      const has = existing.includes(homeworkId);
+      const next = has ? existing.filter((x) => x !== homeworkId) : [...existing, homeworkId];
+      await upsertItem(`u#${user.id}`, 'hwDone', next);
+      return respond(200, { homeworkDoneIds: next });
+    }
+
+    // --- LAB QUEUE ---
+    if (action === 'queue.addTopic') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = uid('topic');
+      const saved = {
+        id,
+        subjectId: body.subjectId,
+        title: String(body.title || '').trim(),
+        dueNote: body.dueNote || undefined,
+      };
+      await upsertItem(`g#${gId}#labTopics`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'queue.join') {
+      const topicId = String(body.topicId || '');
+      const all = await listItemsByPk(`g#${gId}#labQueue`);
+      const dup = all.find(
+        (x) => x.data.topicId === topicId && x.data.studentId === user.id && x.data.status !== 'done'
+      );
+      if (dup) return respond(409, { error: 'Вы уже стоите в этой очереди.' });
+      const id = uid('lq');
+      const saved = {
+        id,
+        topicId,
+        studentId: user.id,
+        studentName: user.full_name,
+        joinedAt: new Date().toISOString(),
+        status: 'waiting',
+        comment: body.comment ? String(body.comment).trim() : undefined,
+      };
+      await upsertItem(`g#${gId}#labQueue`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'queue.leave') {
+      const entryId = String(body.entryId || '');
+      const item = await getItem(`g#${gId}#labQueue`, entryId);
+      if (!item) return respond(200, { ok: true });
+      if (item.studentId !== user.id && !isManager) {
+        return respond(403, { error: 'Недостаточно прав.' });
+      }
+      await deleteItem(`g#${gId}#labQueue`, entryId);
+      return respond(200, { ok: true });
+    }
+    if (action === 'queue.callNext') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const topicId = String(body.topicId || '');
+      const all = (await listItemsByPk(`g#${gId}#labQueue`))
+        .map((x) => x.data)
+        .filter((e) => e.topicId === topicId)
+        .sort((a, b) => String(a.joinedAt).localeCompare(String(b.joinedAt)));
+      const current = all.find((e) => e.status === 'current');
+      const next = all.find((e) => e.status === 'waiting');
+      if (current) {
+        await upsertItem(`g#${gId}#labQueue`, current.id, { ...current, status: 'done' });
+      }
+      if (next) {
+        await upsertItem(`g#${gId}#labQueue`, next.id, { ...next, status: 'current' });
+      }
+      return respond(200, { ok: true });
+    }
+    if (action === 'queue.markDone') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const entryId = String(body.entryId || '');
+      const item = await getItem(`g#${gId}#labQueue`, entryId);
+      if (item) {
+        await upsertItem(`g#${gId}#labQueue`, entryId, { ...item, status: 'done' });
+      }
+      return respond(200, { ok: true });
+    }
+
+    // --- MATERIALS ---
+    if (action === 'material.add') {
+      const id = uid('mat');
+      const saved = {
+        ...(body.item || {}),
+        id,
+        addedBy: user.full_name,
+        addedById: user.id,
+        addedAt: new Date().toISOString().slice(0, 10),
+      };
+      await upsertItem(`g#${gId}#materials`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'material.delete') {
+      const id = String(body.id || '');
+      const item = await getItem(`g#${gId}#materials`, id);
+      if (!item) return respond(200, { ok: true });
+      if (item.addedById !== user.id && !isManager) {
+        return respond(403, { error: 'Удалить материал может только автор или руководство.' });
+      }
+      await deleteItem(`g#${gId}#materials`, id);
+      return respond(200, { ok: true });
+    }
+
+    // --- POLLS ---
+    if (action === 'poll.create') {
+      const question = String(body.question || '').trim();
+      const options = Array.isArray(body.options)
+        ? body.options.map((o) => String(o).trim()).filter(Boolean)
+        : [];
+      if (question.length < 3 || options.length < 2) {
+        return respond(400, { error: 'Укажите вопрос и минимум 2 варианта ответа.' });
+      }
+      const id = uid('poll');
+      const saved = {
+        id,
+        question,
+        description: body.description ? String(body.description).trim() : undefined,
+        createdAt: new Date().toISOString().slice(0, 10),
+        createdBy: user.full_name,
+        createdById: user.id,
+        closed: false,
+        options: options.map((text) => ({ id: uid('opt'), text, voterIds: [] })),
+      };
+      await upsertItem(`g#${gId}#polls`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'poll.vote') {
+      const pollId = String(body.pollId || '');
+      const optionId = String(body.optionId || '');
+      const poll = await getItem(`g#${gId}#polls`, pollId);
+      if (!poll || poll.closed) return respond(400, { error: 'Опрос закрыт или не найден.' });
+      const updated = {
+        ...poll,
+        options: poll.options.map((opt) => {
+          const filtered = (opt.voterIds || []).filter((id) => id !== user.id);
+          return opt.id === optionId ? { ...opt, voterIds: [...filtered, user.id] } : { ...opt, voterIds: filtered };
+        }),
+      };
+      await upsertItem(`g#${gId}#polls`, pollId, updated);
+      return respond(200, { item: updated });
+    }
+    if (action === 'poll.toggleClosed') {
+      const pollId = String(body.pollId || '');
+      const poll = await getItem(`g#${gId}#polls`, pollId);
+      if (!poll) return respond(404, { error: 'Опрос не найден.' });
+      if (poll.createdById !== user.id && !isManager) {
+        return respond(403, { error: 'Недостаточно прав.' });
+      }
+      const updated = { ...poll, closed: !poll.closed };
+      await upsertItem(`g#${gId}#polls`, pollId, updated);
+      return respond(200, { item: updated });
+    }
+    if (action === 'poll.delete') {
+      const pollId = String(body.pollId || '');
+      const poll = await getItem(`g#${gId}#polls`, pollId);
+      if (!poll) return respond(200, { ok: true });
+      if (poll.createdById !== user.id && !isManager) {
+        return respond(403, { error: 'Недостаточно прав.' });
+      }
+      await deleteItem(`g#${gId}#polls`, pollId);
+      return respond(200, { ok: true });
+    }
+
+    return respond(400, { error: `Неизвестное действие: ${action}` });
+  } catch (err) {
+    console.error('API Error:', err);
+    return respond(500, { error: 'Внутренняя ошибка сервера Yandex Cloud.' });
+  }
+};

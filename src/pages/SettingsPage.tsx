@@ -15,6 +15,7 @@ import {
 import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { SUPABASE_URL } from '../lib/supabase';
+import { IS_YANDEX_BACKEND, YANDEX_API_URL } from '../lib/ycApi';
 import { getInitials } from '../lib/utils';
 import { UserRole } from '../types';
 import {
@@ -460,7 +461,7 @@ export function SettingsPage() {
         </Card>
       </div>
 
-      {/* Supabase Live Status */}
+      {/* Backend Live Status */}
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -469,10 +470,14 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                Облачная база данных Supabase
+                {IS_YANDEX_BACKEND
+                  ? 'База данных Yandex Cloud (YDB Serverless)'
+                  : 'Облачная база данных Supabase'}
               </h2>
               <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                {SUPABASE_URL} · eu-central-1
+                {IS_YANDEX_BACKEND
+                  ? `${YANDEX_API_URL} · ru-central1`
+                  : `${SUPABASE_URL} · eu-central-1`}
               </p>
             </div>
           </div>
@@ -483,11 +488,9 @@ export function SettingsPage() {
         </div>
 
         <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-          Все шрифты (Inter, JetBrains Mono) встроены прямо в сборку сайта без обращений к Google
-          Fonts — интерфейс работает быстро в Яндекс Браузере и кешируется для оффлайн-просмотра.
-          Соединение с базой Supabase использует стандартный HTTPS (регион eu-central-1). Если у
-          кого-то из провайдеров РФ возникнут перебои с облачным доменом, можно в любой момент
-          перенести эту же схему БД на российский VPS (self-hosted Supabase).
+          {IS_YANDEX_BACKEND
+            ? 'Портал полностью работает на серверах Yandex Cloud в РФ (Cloud Functions + YDB Serverless + Object Storage) — 100% доступно в Яндекс Браузере без VPN и укладывается в бесплатный Free Tier.'
+            : 'Все шрифты (Inter, JetBrains Mono) встроены прямо в сборку без Google Fonts. Для полного переезда на российские серверы Yandex Cloud без VPN запустите скрипт yandex-cloud/deploy.ps1 (инструкция в yandex-cloud/DEPLOY.md).'}
         </p>
       </Card>
     </div>
