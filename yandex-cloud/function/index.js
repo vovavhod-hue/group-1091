@@ -10,6 +10,7 @@ const {
   verifyToken,
 } = require('./auth');
 const { isSmtpConfigured, sendVerificationCodeEmail } = require('./mailer');
+const { isTelegramConfigured, escapeHtml, sendTelegramMessage } = require('./telegram');
 
 const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 секунд
@@ -194,6 +195,7 @@ async function loadFullGroupState(user) {
         notifyHomework: true,
         notifyPolls: false,
       },
+      telegramConfigured: isTelegramConfigured(),
     },
   };
 }
@@ -216,6 +218,7 @@ module.exports.handler = async function (event, context) {
         backend: 'yandex-cloud',
         region: 'ru-central1',
         smtpConfigured: isSmtpConfigured(),
+        telegramConfigured: isTelegramConfigured(),
       });
     }
 
@@ -429,8 +432,16 @@ module.exports.handler = async function (event, context) {
     if (action === 'auth.login') {
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
+      if (!email || !password) {
+        return respond(401, { error: 'Неверная почта или пароль.' });
+      }
       const user = await getUserByEmail(email);
-      if (!user || !verifyPassword(password, user.password_hash)) {
+      if (
+        !user ||
+        !user.email ||
+        user.password_hash === 'ROSTER_LOCKED' ||
+        !verifyPassword(password, user.password_hash)
+      ) {
         return respond(401, { error: 'Неверная почта или пароль.' });
       }
       const token = signToken({ id: user.id, email: user.email, groupId: user.group_id });
@@ -528,6 +539,56 @@ module.exports.handler = async function (event, context) {
       return respond(201, { ok: true });
     }
 
+    if (action === 'admin.deleteMember') {
+      if (!isAdmin) return respond(403, { error: 'Только администратор может удалять участников.' });
+      const targetId = String(body.userId || '');
+      if (!targetId) return respond(400, { error: 'Не указан участник.' });
+      if (targetId === user.id) return respond(400, { error: 'Нельзя удалить собственный аккаунт.' });
+      const members = await listUsersByGroup(gId);
+      const target = members.find((m) => m.id === targetId);
+      if (!target) return respond(404, { error: 'Участник не найден.' });
+      if (target.role === 'admin') {
+        const adminsCount = members.filter((m) => m.role === 'admin').length;
+        if (adminsCount <= 1) {
+          return respond(400, { error: 'Нельзя удалить единственного администратора.' });
+        }
+      }
+      await query(
+        `DECLARE $id AS Utf8; DELETE FROM portal_users WHERE id = $id;`,
+        { $id: TypedValues.utf8(targetId) }
+      );
+      return respond(200, { ok: true });
+    }
+
+    // --- TELEGRAM ---
+    if (action === 'telegram.test') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      if (!isTelegramConfigured()) {
+        return respond(503, {
+          error:
+            'Токен бота ещё не добавлен. Запустите скрипт yandex-cloud\\configure-telegram.ps1.',
+        });
+      }
+      const groupMeta = await getItem('groups', gId);
+      const chatId = String(
+        body.chatId !== undefined
+          ? body.chatId
+          : (groupMeta && groupMeta.telegramConfig && groupMeta.telegramConfig.chatId) || ''
+      ).trim();
+      if (!chatId) {
+        return respond(400, { error: 'Укажите Chat ID Telegram.' });
+      }
+      try {
+        await sendTelegramMessage(
+          chatId,
+          `<b>Портал группы ${escapeHtml(gId)}</b>\nТестовое уведомление доставлено — бот подключён и готов к отправке.`
+        );
+        return respond(200, { ok: true });
+      } catch (err) {
+        return respond(502, { error: err && err.message ? err.message : 'Ошибка отправки в Telegram.' });
+      }
+    }
+
     // --- GROUP META ---
     if (action === 'group.updateMeta') {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
@@ -568,6 +629,29 @@ module.exports.handler = async function (event, context) {
         createdAt: new Date().toISOString(),
       };
       await upsertItem(`g#${gId}#announcements`, id, saved);
+
+      try {
+        const groupMeta = await getItem('groups', gId);
+        const tg = groupMeta && groupMeta.telegramConfig;
+        if (tg && tg.notifyReplacements && tg.chatId && isTelegramConfigured()) {
+          const kindLabel =
+            saved.kind === 'replacement'
+              ? 'Замена расписания'
+              : saved.kind === 'urgent'
+                ? 'Срочно'
+                : 'Объявление';
+          const text =
+            `<b>${escapeHtml(kindLabel)} · ${escapeHtml(gId)}</b>\n` +
+            `<b>${escapeHtml(saved.title || '')}</b>` +
+            (saved.body ? `\n${escapeHtml(saved.body)}` : '') +
+            (saved.dateTag ? `\nДата: ${escapeHtml(saved.dateTag)}` : '') +
+            `\n<i>${escapeHtml(user.full_name)}</i>`;
+          await sendTelegramMessage(tg.chatId, text);
+        }
+      } catch (tgErr) {
+        console.error('Telegram announcement notify failed:', tgErr && tgErr.message);
+      }
+
       return respond(200, { item: saved });
     }
     if (action === 'announcement.delete') {
@@ -638,6 +722,27 @@ module.exports.handler = async function (event, context) {
         createdAt: new Date().toISOString().slice(0, 10),
       };
       await upsertItem(`g#${gId}#homework`, id, saved);
+
+      try {
+        const groupMeta = await getItem('groups', gId);
+        const tg = groupMeta && groupMeta.telegramConfig;
+        if (tg && tg.notifyHomework && tg.chatId && isTelegramConfigured()) {
+          const subject = saved.subjectId
+            ? await getItem(`g#${gId}#subjects`, saved.subjectId)
+            : null;
+          const subLabel = subject ? subject.shortName || subject.name : '';
+          const text =
+            `<b>Новое задание${subLabel ? ` · ${escapeHtml(subLabel)}` : ''}</b>\n` +
+            `<b>${escapeHtml(saved.title || '')}</b>` +
+            (saved.dueDate ? `\nСрок: ${escapeHtml(saved.dueDate)}` : '') +
+            (saved.description ? `\n${escapeHtml(saved.description)}` : '') +
+            (saved.link ? `\n${escapeHtml(saved.link)}` : '');
+          await sendTelegramMessage(tg.chatId, text);
+        }
+      } catch (tgErr) {
+        console.error('Telegram homework notify failed:', tgErr && tgErr.message);
+      }
+
       return respond(200, { item: saved });
     }
     if (action === 'homework.delete') {
@@ -769,6 +874,23 @@ module.exports.handler = async function (event, context) {
         options: options.map((text) => ({ id: uid('opt'), text, voterIds: [] })),
       };
       await upsertItem(`g#${gId}#polls`, id, saved);
+
+      try {
+        const groupMeta = await getItem('groups', gId);
+        const tg = groupMeta && groupMeta.telegramConfig;
+        if (tg && tg.notifyPolls && tg.chatId && isTelegramConfigured()) {
+          const optsText = options.map((o, i) => `${i + 1}. ${escapeHtml(o)}`).join('\n');
+          const text =
+            `<b>Новый опрос · ${escapeHtml(gId)}</b>\n` +
+            `<b>${escapeHtml(question)}</b>` +
+            (saved.description ? `\n${escapeHtml(saved.description)}` : '') +
+            `\n\n${optsText}`;
+          await sendTelegramMessage(tg.chatId, text);
+        }
+      } catch (tgErr) {
+        console.error('Telegram poll notify failed:', tgErr && tgErr.message);
+      }
+
       return respond(200, { item: saved });
     }
     if (action === 'poll.vote') {

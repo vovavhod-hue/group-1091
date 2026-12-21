@@ -13,6 +13,7 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -43,10 +44,12 @@ export function SettingsPage() {
     updateProfileName,
     updateMemberRole,
     updateMemberName,
+    deleteMember,
     addGroup,
     updateSemesterLabel,
     setParityReferenceDate,
     updateTelegramConfig,
+    sendTelegramTest,
     exportData,
     refreshData,
     logout,
@@ -59,12 +62,23 @@ export function SettingsPage() {
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [editingMemberName, setEditingMemberName] = useState('');
   const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
+  const [tgConfigured, setTgConfigured] = useState<boolean | null>(
+    data.telegramConfigured ?? null
+  );
+  const [tgTesting, setTgTesting] = useState(false);
 
   useEffect(() => {
     if (!IS_YANDEX_BACKEND) return;
-    void ycGet<{ smtpConfigured: boolean }>('auth.config', false).then((res) => {
-      if (res.ok && res.data) setSmtpConfigured(Boolean(res.data.smtpConfigured));
-    });
+    void ycGet<{ smtpConfigured: boolean; telegramConfigured?: boolean }>('health', false).then(
+      (res) => {
+        if (res.ok && res.data) {
+          setSmtpConfigured(Boolean(res.data.smtpConfigured));
+          if (res.data.telegramConfigured !== undefined) {
+            setTgConfigured(Boolean(res.data.telegramConfigured));
+          }
+        }
+      }
+    );
   }, []);
 
   const startEditName = (id: string, currentName: string) => {
@@ -213,12 +227,12 @@ export function SettingsPage() {
                         )}
                       </div>
                       <div className="truncate font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
-                        {member.email || '—'}
+                        {member.email ? member.email : 'Из списка группы (не зарегистрирован)'}
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 self-end sm:self-center">
+                  <div className="flex items-center gap-2 self-end sm:self-center">
                     <Badge className={meta.badgeClass}>{meta.label}</Badge>
                     <select
                       aria-label={`Роль для ${member.fullName}`}
@@ -231,6 +245,17 @@ export function SettingsPage() {
                       <option value="starosta">Староста</option>
                       <option value="admin">Администратор</option>
                     </select>
+                    {!isSelf && !member.email && IS_YANDEX_BACKEND && (
+                      <button
+                        type="button"
+                        onClick={() => void deleteMember(member.id)}
+                        title="Удалить запись из списка"
+                        aria-label={`Удалить ${member.fullName}`}
+                        className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -450,10 +475,12 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
-                Telegram-бот (настройки)
+                Telegram-бот
               </h2>
               <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
-                Сохраняется в базе данных группы для будущего подключения уведомлений
+                {tgConfigured === true
+                  ? 'Токен бота подключён — уведомления отправляются автоматически'
+                  : 'Укажите Chat ID и подключите токен скриптом yandex-cloud\\configure-telegram.ps1'}
               </p>
             </div>
           </div>
@@ -511,21 +538,37 @@ export function SettingsPage() {
           </div>
 
           {canManage && (
-            <button
-              type="button"
-              onClick={() =>
-                void updateTelegramConfig({
-                  botUsername: tgBot.trim(),
-                  chatId: tgChat.trim(),
-                  notifyReplacements: tgRep,
-                  notifyHomework: tgHw,
-                  notifyPolls: tgPolls,
-                })
-              }
-              className={btnSecondary}
-            >
-              Сохранить настройки
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void updateTelegramConfig({
+                    botUsername: tgBot.trim(),
+                    chatId: tgChat.trim(),
+                    notifyReplacements: tgRep,
+                    notifyHomework: tgHw,
+                    notifyPolls: tgPolls,
+                  })
+                }
+                className={btnSecondary}
+              >
+                Сохранить настройки
+              </button>
+              {IS_YANDEX_BACKEND && (
+                <button
+                  type="button"
+                  disabled={tgTesting || !tgChat.trim()}
+                  onClick={() => {
+                    setTgTesting(true);
+                    void sendTelegramTest(tgChat.trim()).finally(() => setTgTesting(false));
+                  }}
+                  className={btnSecondary}
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {tgTesting ? 'Отправка...' : 'Отправить тест'}
+                </button>
+              )}
+            </div>
           )}
         </Card>
       </div>

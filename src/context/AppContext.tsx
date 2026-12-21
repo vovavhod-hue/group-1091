@@ -150,6 +150,7 @@ interface AppContextValue {
   // Admin actions
   updateMemberRole: (userId: string, role: UserRole) => Promise<void>;
   updateMemberName: (userId: string, name: string) => Promise<void>;
+  deleteMember: (userId: string) => Promise<void>;
   addGroup: (id: string, subtitle?: string) => Promise<AuthResult>;
   // Schedule
   addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => Promise<void>;
@@ -192,6 +193,7 @@ interface AppContextValue {
   // Settings / Backup
   updateSemesterLabel: (label: string) => Promise<void>;
   updateTelegramConfig: (cfg: GroupDataStore['telegramConfig']) => Promise<void>;
+  sendTelegramTest: (chatId?: string) => Promise<AuthResult>;
   exportData: () => void;
 }
 
@@ -792,6 +794,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : prev));
       }
       notify('Имя участника обновлено');
+    },
+    [currentUser, handleDbError, notify]
+  );
+
+  const deleteMember = useCallback(
+    async (userId: string) => {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      if (userId === currentUser.id) {
+        notify('Нельзя удалить собственный аккаунт', 'error');
+        return;
+      }
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('admin.deleteMember', { userId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        notify('Удаление доступно только на сервере Yandex Cloud', 'info');
+        return;
+      }
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.filter((s) => s.id !== userId),
+      }));
+      notify('Запись участника удалена', 'info');
     },
     [currentUser, handleDbError, notify]
   );
@@ -1468,6 +1493,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [data.groupId, handleDbError, notify]
   );
 
+  const sendTelegramTest = useCallback(
+    async (chatId?: string): Promise<AuthResult> => {
+      if (!IS_YANDEX_BACKEND) {
+        return { ok: false, error: 'Отправка в Telegram поддерживается на сервере Yandex Cloud.' };
+      }
+      const res = await ycPost<{ ok: boolean }>('telegram.test', { chatId });
+      if (!res.ok) {
+        notify(res.error || 'Не удалось отправить тест в Telegram', 'error');
+        return { ok: false, error: res.error };
+      }
+      notify('Тестовое сообщение отправлено в Telegram');
+      return { ok: true };
+    },
+    [notify]
+  );
+
   const exportData = useCallback(() => {
     exportStoreAsJson(data);
     notify('Резервная копия JSON скачана');
@@ -1478,14 +1519,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     currentUser, groups, data, currentParity, isAdmin, canManage, toasts, dismissToast,
     notify, refreshData, canInstallPwa: Boolean(deferredPrompt), isPwaInstalled, promptInstallPwa,
     login, register, verifyEmail, resendVerificationCode, logout, updateProfileName,
-    updateMemberRole, updateMemberName, addGroup,
+    updateMemberRole, updateMemberName, deleteMember, addGroup,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
     addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
     addHomework, deleteHomework, toggleHomeworkDone,
     addLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
     addMaterial, deleteMaterial, createPoll, votePoll, togglePollClosed, deletePoll,
-    updateSemesterLabel, updateTelegramConfig, exportData,
+    updateSemesterLabel, updateTelegramConfig, sendTelegramTest, exportData,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

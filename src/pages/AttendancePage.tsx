@@ -422,7 +422,7 @@ export function AttendancePage() {
                   const s = stats.byStudent.get(stu.id);
                   const isMe = currentUser?.id === stu.id;
                   const rowBg = isMe
-                    ? 'bg-[#2563eb]/8/50 dark:bg-[#60a5fa]/8'
+                    ? 'bg-[#2563eb]/6 dark:bg-[#60a5fa]/8'
                     : rowIdx % 2 === 1
                       ? 'bg-[#fafafa]/60 dark:bg-[#19191b]'
                       : 'bg-white dark:bg-[#19191b]';
@@ -430,7 +430,7 @@ export function AttendancePage() {
                   return (
                     <tr
                       key={stu.id}
-                      className={`${rowBg} transition hover:bg-[#2563eb]/8/35 dark:hover:bg-[#232325]/60`}
+                      className={`${rowBg} transition hover:bg-[#2563eb]/5 dark:hover:bg-[#232325]/60`}
                     >
                       <td
                         className={`sticky left-0 z-10 border-r border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] text-[#737373] tabular-nums dark:border-[#ededed]/8 ${

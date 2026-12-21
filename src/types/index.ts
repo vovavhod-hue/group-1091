@@ -214,6 +214,7 @@ export interface GroupDataStore {
     notifyHomework: boolean;
     notifyPolls: boolean;
   };
+  telegramConfigured?: boolean;
 }
 
 export interface ToastMessage {
