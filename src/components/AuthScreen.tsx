@@ -96,7 +96,7 @@ export function AuthScreen() {
     <div className="min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
       <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 py-6 lg:flex-row lg:items-center lg:gap-16 lg:px-8">
         {/* Mobile header */}
-        <div className="mb-8 flex items-center justify-between lg:hidden">
+        <div className="mx-auto mb-8 flex w-full max-w-[420px] items-center justify-between lg:hidden">
           <div className="flex items-center gap-2.5">
             <BrandMark className="h-8 w-8" />
             <div>
@@ -157,7 +157,7 @@ export function AuthScreen() {
         </div>
 
         {/* Right column: auth card */}
-        <div className="w-full lg:w-[392px] lg:shrink-0">
+        <div className="mx-auto w-full max-w-[420px] lg:mx-0 lg:w-[392px] lg:max-w-none lg:shrink-0">
           <div className="surface-card rounded-2xl p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
@@ -172,7 +172,7 @@ export function AuthScreen() {
                   {pendingEmail
                     ? pendingEmail
                     : mode === 'register'
-                      ? 'Создайте профиль в группе'
+                      ? 'Создайте профиль — отправим 6-значный код на почту'
                       : 'Почта и пароль от портала'}
                 </p>
               </div>
