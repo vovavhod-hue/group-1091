@@ -238,24 +238,34 @@ export function SettingsPage() {
                       aria-label={`Роль для ${member.fullName}`}
                       value={member.role}
                       onChange={(e) => void updateMemberRole(member.id, e.target.value as UserRole)}
-                      className="rounded-xl border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] outline-none focus:border-[#2563eb]/50 focus:ring-2 focus:ring-[#2563eb]/20 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed]"
+                      className="w-36 rounded-xl border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] outline-none focus:border-[#2563eb]/50 focus:ring-2 focus:ring-[#2563eb]/20 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed]"
                     >
                       <option value="student">Студент</option>
                       <option value="deputy">Зам. старосты</option>
                       <option value="starosta">Староста</option>
                       <option value="admin">Администратор</option>
                     </select>
-                    {!isSelf && !member.email && IS_YANDEX_BACKEND && (
-                      <button
-                        type="button"
-                        onClick={() => void deleteMember(member.id)}
-                        title="Удалить запись из списка"
-                        aria-label={`Удалить ${member.fullName}`}
-                        className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                      </button>
-                    )}
+                    {IS_YANDEX_BACKEND &&
+                      (!isSelf ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const label = member.email
+                              ? `${member.fullName} (${member.email})`
+                              : member.fullName;
+                            if (window.confirm(`Удалить «${label}» из группы?`)) {
+                              void deleteMember(member.id);
+                            }
+                          }}
+                          title="Удалить из группы"
+                          aria-label={`Удалить ${member.fullName}`}
+                          className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                      ) : (
+                        <span className="h-7 w-7 shrink-0" aria-hidden="true" />
+                      ))}
                   </div>
                 </div>
               );
