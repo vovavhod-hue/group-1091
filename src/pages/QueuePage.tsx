@@ -27,6 +27,7 @@ export function QueuePage() {
     currentUser,
     canManage,
     addLabTopic,
+    deleteLabTopic,
     joinLabQueue,
     leaveLabQueue,
     callNextInQueue,
@@ -94,7 +95,18 @@ export function QueuePage() {
       />
 
       {/* Topic cards selector */}
-      <div className="grid gap-3 md:grid-cols-3">
+      {data.labTopics.length === 0 ? (
+        <EmptyState
+          icon={<ListOrdered className="h-6 w-6" />}
+          title="Очереди пока не созданы"
+          description={
+            canManage
+              ? 'Нажмите «Новая очередь», чтобы открыть запись на сдачу лабораторной.'
+              : 'Когда староста создаст очередь, здесь можно будет записаться.'
+          }
+        />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-3">
         {data.labTopics.map((topic) => {
           const sub = subjectMap[topic.subjectId];
           const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
@@ -136,7 +148,8 @@ export function QueuePage() {
             </button>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {activeTopic && (
         <div className="grid gap-5 lg:grid-cols-3">
@@ -151,15 +164,37 @@ export function QueuePage() {
                   Сейчас защищается: {currentEntry ? currentEntry.studentName : 'никто'}
                 </p>
               </div>
-              {canManage && (currentEntry || waitingEntries.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => callNextInQueue(activeTopic.id)}
-                  className={btnPrimary}
-                >
-                  Вызвать следующего
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+              {canManage && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {(currentEntry || waitingEntries.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => callNextInQueue(activeTopic.id)}
+                      className={btnPrimary}
+                    >
+                      Вызвать следующего
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          `Удалить очередь «${activeTopic.title}» вместе со всеми записями?`
+                        )
+                      ) {
+                        void deleteLabTopic(activeTopic.id);
+                      }
+                    }}
+                    className={btnDanger}
+                    title="Удалить эту очередь"
+                    aria-label="Удалить очередь"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Удалить
+                  </button>
+                </div>
               )}
             </div>
 

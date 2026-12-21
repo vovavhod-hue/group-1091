@@ -183,6 +183,7 @@ interface AppContextValue {
   toggleHomeworkDone: (homeworkId: string) => Promise<void>;
   // Lab queue
   addLabTopic: (subjectId: string, title: string, dueNote?: string) => Promise<void>;
+  deleteLabTopic: (topicId: string) => Promise<void>;
   joinLabQueue: (topicId: string, comment?: string) => Promise<void>;
   leaveLabQueue: (entryId: string) => Promise<void>;
   callNextInQueue: (topicId: string) => Promise<void>;
@@ -1270,6 +1271,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [data.groupId, handleDbError, notify]
   );
 
+  const deleteLabTopic = useCallback(
+    async (topicId: string) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('queue.deleteTopic', { topicId });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase.from('lab_topics').delete().eq('id', topicId);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({
+        ...prev,
+        labTopics: prev.labTopics.filter((t) => t.id !== topicId),
+        labQueue: prev.labQueue.filter((e) => e.topicId !== topicId),
+      }));
+      notify('Очередь удалена', 'info');
+    },
+    [handleDbError, notify]
+  );
+
   const joinLabQueue = useCallback(
     async (topicId: string, comment?: string) => {
       if (!currentUser) return;
@@ -1585,7 +1605,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
     addHomework, deleteHomework, toggleHomeworkDone,
-    addLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
+    addLabTopic, deleteLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
     addMaterial, deleteMaterial, createPoll, votePoll, togglePollClosed, deletePoll,
     updateSemesterLabel, updateTelegramConfig, sendTelegramTest, exportData,
   };

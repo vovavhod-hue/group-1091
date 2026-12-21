@@ -857,6 +857,19 @@ module.exports.handler = async function (event, context) {
       await upsertItem(`g#${gId}#labTopics`, id, saved);
       return respond(200, { item: saved });
     }
+    if (action === 'queue.deleteTopic') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const topicId = String(body.topicId || '').trim();
+      if (!topicId) return respond(400, { error: 'Не указана очередь.' });
+      await deleteItem(`g#${gId}#labTopics`, topicId);
+      const entries = await listItemsByPk(`g#${gId}#labQueue`);
+      for (const e of entries) {
+        if (e.data && e.data.topicId === topicId) {
+          await deleteItem(`g#${gId}#labQueue`, e.sk);
+        }
+      }
+      return respond(200, { ok: true });
+    }
     if (action === 'queue.join') {
       const topicId = String(body.topicId || '');
       const all = await listItemsByPk(`g#${gId}#labQueue`);
