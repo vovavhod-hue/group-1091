@@ -234,11 +234,6 @@ module.exports.handler = async function (event, context) {
       });
     }
 
-    if (action === 'auth.smtpDiag') {
-      const diag = await verifySmtpConnection();
-      return respond(diag.ok ? 200 : 502, diag);
-    }
-
     await ensureInitialized(context);
 
     // === PUBLIC ROUTES ===
@@ -553,6 +548,12 @@ module.exports.handler = async function (event, context) {
       if (exists) return respond(409, { error: 'Такая группа уже существует.' });
       await seedGroup(groupId, subtitle);
       return respond(201, { ok: true });
+    }
+
+    if (action === 'admin.smtpDiag') {
+      if (!isAdmin) return respond(403, { error: 'Только администратор может проверять SMTP.' });
+      const diag = await verifySmtpConnection();
+      return respond(diag.ok ? 200 : 502, diag);
     }
 
     if (action === 'admin.deleteMember') {
