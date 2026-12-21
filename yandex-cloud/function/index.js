@@ -620,6 +620,74 @@ module.exports.handler = async function (event, context) {
       return respond(200, { ok: true });
     }
 
+    // --- SUBJECTS ---
+    if (action === 'subject.add' || action === 'subject.update') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const raw = body.subject || {};
+      const name = String(raw.name || '').trim();
+      const shortName = String(raw.shortName || '').trim() || name.slice(0, 12);
+      const teacher = String(raw.teacher || '').trim() || 'Преподаватель';
+      const color = ['indigo', 'emerald', 'sky', 'violet', 'amber', 'rose', 'teal'].includes(raw.color)
+        ? raw.color
+        : 'indigo';
+      const controlType = ['exam', 'diff_credit', 'credit'].includes(raw.controlType)
+        ? raw.controlType
+        : 'diff_credit';
+      const hoursTotal = Math.max(0, Number(raw.hoursTotal) || 0);
+
+      if (name.length < 2 || name.length > 100) {
+        return respond(400, { error: 'Название предмета должно быть от 2 до 100 символов.' });
+      }
+      if (shortName.length < 1 || shortName.length > 20) {
+        return respond(400, { error: 'Краткое название должно быть от 1 до 20 символов.' });
+      }
+
+      if (action === 'subject.update') {
+        const id = String(raw.id || '').trim();
+        if (!id) return respond(400, { error: 'Не указан предмет.' });
+        const existing = await getItem(`g#${gId}#subjects`, id);
+        if (!existing) return respond(404, { error: 'Предмет не найден.' });
+        const saved = { ...existing, id, name, shortName, teacher, color, controlType, hoursTotal };
+        await upsertItem(`g#${gId}#subjects`, id, saved);
+        return respond(200, { item: saved });
+      }
+
+      const id = uid('sub');
+      const saved = { id, name, shortName, teacher, color, controlType, hoursTotal };
+      await upsertItem(`g#${gId}#subjects`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'subject.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = String(body.id || '').trim();
+      if (!id) return respond(400, { error: 'Не указан предмет.' });
+
+      const [schedule, attSessions, grades, homework, labTopics, materials] = await Promise.all([
+        listItemsByPk(`g#${gId}#schedule`),
+        listItemsByPk(`g#${gId}#attSessions`),
+        listItemsByPk(`g#${gId}#grades`),
+        listItemsByPk(`g#${gId}#homework`),
+        listItemsByPk(`g#${gId}#labTopics`),
+        listItemsByPk(`g#${gId}#materials`),
+      ]);
+      const usedIn = [];
+      const count = (arr) => arr.filter((x) => x.data && x.data.subjectId === id).length;
+      if (count(schedule) > 0) usedIn.push(`расписании (${count(schedule)})`);
+      if (count(attSessions) > 0) usedIn.push(`посещаемости (${count(attSessions)})`);
+      if (count(grades) > 0) usedIn.push(`оценках (${count(grades)})`);
+      if (count(homework) > 0) usedIn.push(`ДЗ (${count(homework)})`);
+      if (count(labTopics) > 0) usedIn.push(`очереди (${count(labTopics)})`);
+      if (count(materials) > 0) usedIn.push(`материалах (${count(materials)})`);
+      if (usedIn.length > 0) {
+        return respond(409, {
+          error: `Нельзя удалить предмет: он используется в ${usedIn.join(', ')}.`,
+        });
+      }
+
+      await deleteItem(`g#${gId}#subjects`, id);
+      return respond(200, { ok: true });
+    }
+
     // --- SCHEDULE ---
     if (action === 'schedule.add' || action === 'schedule.update') {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });

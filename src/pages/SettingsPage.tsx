@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   Crown,
@@ -17,12 +18,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ROLE_META } from '../config/groups';
+import { CONTROL_TYPE_LABELS, ROLE_META, SUBJECT_COLORS } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { SUPABASE_URL } from '../lib/supabase';
 import { IS_YANDEX_BACKEND, YANDEX_API_URL, ycGet } from '../lib/ycApi';
 import { getInitials } from '../lib/utils';
-import { UserRole } from '../types';
+import { Subject, UserRole } from '../types';
 import {
   Badge,
   btnDanger,
@@ -46,6 +47,9 @@ export function SettingsPage() {
     updateMemberName,
     deleteMember,
     addGroup,
+    addSubject,
+    updateSubject,
+    deleteSubject,
     updateSemesterLabel,
     setParityReferenceDate,
     updateTelegramConfig,
@@ -66,6 +70,55 @@ export function SettingsPage() {
     data.telegramConfigured ?? null
   );
   const [tgTesting, setTgTesting] = useState(false);
+
+  const [editingSubId, setEditingSubId] = useState<string | null>(null);
+  const [editSubName, setEditSubName] = useState('');
+  const [editSubShort, setEditSubShort] = useState('');
+  const [editSubTeacher, setEditSubTeacher] = useState('');
+  const [editSubControl, setEditSubControl] = useState<Subject['controlType']>('diff_credit');
+  const [newSubName, setNewSubName] = useState('');
+  const [newSubShort, setNewSubShort] = useState('');
+  const [newSubTeacher, setNewSubTeacher] = useState('');
+  const [newSubControl, setNewSubControl] = useState<Subject['controlType']>('diff_credit');
+
+  const startEditSubject = (sub: Subject) => {
+    setEditingSubId(sub.id);
+    setEditSubName(sub.name);
+    setEditSubShort(sub.shortName);
+    setEditSubTeacher(sub.teacher);
+    setEditSubControl(sub.controlType);
+  };
+
+  const saveEditSubject = async (sub: Subject) => {
+    const cleanName = editSubName.trim();
+    if (cleanName.length < 2) return;
+    await updateSubject({
+      ...sub,
+      name: cleanName,
+      shortName: editSubShort.trim() || cleanName.slice(0, 12),
+      teacher: editSubTeacher.trim() || 'Преподаватель',
+      controlType: editSubControl,
+    });
+    setEditingSubId(null);
+  };
+
+  const handleAddSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newSubName.trim();
+    if (cleanName.length < 2) return;
+    await addSubject({
+      name: cleanName,
+      shortName: newSubShort.trim() || cleanName.slice(0, 12),
+      teacher: newSubTeacher.trim() || 'Преподаватель',
+      color: 'indigo',
+      controlType: newSubControl,
+      hoursTotal: 72,
+    });
+    setNewSubName('');
+    setNewSubShort('');
+    setNewSubTeacher('');
+    setNewSubControl('diff_credit');
+  };
 
   useEffect(() => {
     if (!IS_YANDEX_BACKEND) return;
@@ -582,6 +635,185 @@ export function SettingsPage() {
           )}
         </Card>
       </div>
+
+      {/* MANAGER/ADMIN: SUBJECTS MANAGEMENT */}
+      {canManage && IS_YANDEX_BACKEND && (
+        <Card className="p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                <BookOpen className="h-4 w-4" strokeWidth={1.5} />
+              </div>
+              <div>
+                <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                  Предметы группы
+                </h2>
+                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
+                  Полное и краткое название (краткое отображается в шапке таблицы посещаемости)
+                </p>
+              </div>
+            </div>
+            <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/10 dark:bg-[#232325] dark:text-[#a1a1a6]">
+              Всего: {data.subjects.length}
+            </Badge>
+          </div>
+
+          <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
+            {data.subjects.map((sub) => {
+              const pal = SUBJECT_COLORS[sub.color] ?? SUBJECT_COLORS.indigo;
+              const isEditing = editingSubId === sub.id;
+              return (
+                <div
+                  key={sub.id}
+                  className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  {isEditing ? (
+                    <div className="grid w-full gap-2 sm:grid-cols-12">
+                      <input
+                        type="text"
+                        value={editSubName}
+                        onChange={(e) => setEditSubName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void saveEditSubject(sub);
+                          if (e.key === 'Escape') setEditingSubId(null);
+                        }}
+                        placeholder="Полное название"
+                        autoFocus
+                        className={`${inputClass} sm:col-span-5`}
+                      />
+                      <input
+                        type="text"
+                        value={editSubShort}
+                        onChange={(e) => setEditSubShort(e.target.value)}
+                        placeholder="Кратко (напр. РПМ)"
+                        className={`${inputClass} font-mono sm:col-span-2`}
+                      />
+                      <input
+                        type="text"
+                        value={editSubTeacher}
+                        onChange={(e) => setEditSubTeacher(e.target.value)}
+                        placeholder="Преподаватель"
+                        className={`${inputClass} sm:col-span-2`}
+                      />
+                      <select
+                        value={editSubControl}
+                        onChange={(e) => setEditSubControl(e.target.value as Subject['controlType'])}
+                        className={`${inputClass} sm:col-span-2`}
+                      >
+                        <option value="exam">Экзамен</option>
+                        <option value="diff_credit">Диф. зачёт</option>
+                        <option value="credit">Зачёт</option>
+                      </select>
+                      <div className="flex items-center justify-end gap-1 sm:col-span-1">
+                        <button
+                          type="button"
+                          onClick={() => void saveEditSubject(sub)}
+                          aria-label="Сохранить предмет"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb] text-white hover:bg-[#1d4ed8] cursor-pointer"
+                        >
+                          <Check className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingSubId(null)}
+                          aria-label="Отмена"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#171717]/12 text-[#6b6b70] hover:bg-[#f4f4f5] cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-[#232325]"
+                        >
+                          <X className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${pal.dot}`} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                              {sub.name}
+                            </span>
+                            <span className="rounded bg-[#f4f4f5] px-1.5 py-0.5 font-mono text-[11px] text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
+                              {sub.shortName}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                            {sub.teacher} · {CONTROL_TYPE_LABELS[sub.controlType]}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => startEditSubject(sub)}
+                          aria-label={`Изменить ${sub.name}`}
+                          title="Изменить предмет"
+                          className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-[#f4f4f5] hover:text-[#171717] cursor-pointer dark:hover:bg-[#232325] dark:hover:text-[#ededed]"
+                        >
+                          <Pencil className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Удалить предмет «${sub.name}»?`)) {
+                              void deleteSubject(sub.id);
+                            }
+                          }}
+                          aria-label={`Удалить ${sub.name}`}
+                          title="Удалить предмет"
+                          className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                        >
+                          <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <form
+            onSubmit={(e) => void handleAddSubject(e)}
+            className="mt-4 grid gap-2 border-t border-[#171717]/8 pt-4 sm:grid-cols-12 dark:border-[#ededed]/8"
+          >
+            <input
+              type="text"
+              required
+              value={newSubName}
+              onChange={(e) => setNewSubName(e.target.value)}
+              placeholder="Новый предмет (полное название)"
+              className={`${inputClass} sm:col-span-4`}
+            />
+            <input
+              type="text"
+              value={newSubShort}
+              onChange={(e) => setNewSubShort(e.target.value)}
+              placeholder="Кратко (напр. ОАиП)"
+              className={`${inputClass} font-mono sm:col-span-2`}
+            />
+            <input
+              type="text"
+              value={newSubTeacher}
+              onChange={(e) => setNewSubTeacher(e.target.value)}
+              placeholder="Преподаватель"
+              className={`${inputClass} sm:col-span-2`}
+            />
+            <select
+              value={newSubControl}
+              onChange={(e) => setNewSubControl(e.target.value as Subject['controlType'])}
+              className={`${inputClass} sm:col-span-2`}
+            >
+              <option value="exam">Экзамен</option>
+              <option value="diff_credit">Диф. зачёт</option>
+              <option value="credit">Зачёт</option>
+            </select>
+            <button type="submit" className={`${btnSecondary} sm:col-span-2`}>
+              <Plus className="h-4 w-4" />
+              Добавить
+            </button>
+          </form>
+        </Card>
+      )}
 
       {/* Backend Live Status */}
       <Card className="p-5">

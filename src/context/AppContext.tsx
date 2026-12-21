@@ -36,6 +36,7 @@ import {
   RouteId,
   ScheduleEntry,
   StudentRecord,
+  Subject,
   ToastMessage,
   UserProfile,
   UserRole,
@@ -152,6 +153,10 @@ interface AppContextValue {
   updateMemberName: (userId: string, name: string) => Promise<void>;
   deleteMember: (userId: string) => Promise<void>;
   addGroup: (id: string, subtitle?: string) => Promise<AuthResult>;
+  // Subjects
+  addSubject: (subject: Omit<Subject, 'id'>) => Promise<void>;
+  updateSubject: (subject: Subject) => Promise<void>;
+  deleteSubject: (id: string) => Promise<void>;
   // Schedule
   addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => Promise<void>;
   updateScheduleEntry: (entry: ScheduleEntry) => Promise<void>;
@@ -840,6 +845,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // =========================================================================
+  // SUBJECTS
+  // =========================================================================
+  const addSubject = useCallback(
+    async (subject: Omit<Subject, 'id'>) => {
+      if (!IS_YANDEX_BACKEND) {
+        notify('Управление предметами доступно на сервере Yandex Cloud', 'info');
+        return;
+      }
+      const res = await ycPost<{ item: Subject }>('subject.add', { subject });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        subjects: [...prev.subjects, res.data!.item].sort((a, b) =>
+          a.name.localeCompare(b.name, 'ru')
+        ),
+      }));
+      notify('Предмет добавлен');
+    },
+    [handleDbError, notify]
+  );
+
+  const updateSubject = useCallback(
+    async (subject: Subject) => {
+      if (!IS_YANDEX_BACKEND) {
+        notify('Управление предметами доступно на сервере Yandex Cloud', 'info');
+        return;
+      }
+      const res = await ycPost<{ item: Subject }>('subject.update', { subject });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        subjects: prev.subjects
+          .map((s) => (s.id === subject.id ? res.data!.item : s))
+          .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+      }));
+      notify('Предмет обновлён');
+    },
+    [handleDbError, notify]
+  );
+
+  const deleteSubject = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) {
+        notify('Управление предметами доступно на сервере Yandex Cloud', 'info');
+        return;
+      }
+      const res = await ycPost('subject.delete', { id });
+      if (!res.ok) return handleDbError(res.error);
+      setData((prev) => ({ ...prev, subjects: prev.subjects.filter((s) => s.id !== id) }));
+      notify('Предмет удалён', 'info');
+    },
+    [handleDbError, notify]
+  );
+
+  // =========================================================================
   // SCHEDULE
   // =========================================================================
   const addScheduleEntry = useCallback(
@@ -1520,6 +1580,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     notify, refreshData, canInstallPwa: Boolean(deferredPrompt), isPwaInstalled, promptInstallPwa,
     login, register, verifyEmail, resendVerificationCode, logout, updateProfileName,
     updateMemberRole, updateMemberName, deleteMember, addGroup,
+    addSubject, updateSubject, deleteSubject,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
     addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
