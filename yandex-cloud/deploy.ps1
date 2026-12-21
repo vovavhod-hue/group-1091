@@ -9,6 +9,20 @@
 
 $ErrorActionPreference = "Stop"
 
+# Безопасный вызов yc в PowerShell 5.1 (stderr не обрывает скрипт при $ErrorActionPreference = "Stop")
+function Invoke-YcTry {
+  param([string[]]$YcArgs)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $out = & yc @YcArgs 2>$null
+    if ($LASTEXITCODE -eq 0) { return ($out -join "`n") }
+    return $null
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
 if (-not (Get-Command yc -ErrorAction SilentlyContinue)) {
   throw "Не найден Yandex Cloud CLI (yc). Установите его по инструкции в yandex-cloud/DEPLOY.md и выполните 'yc init'."
 }
@@ -38,19 +52,21 @@ Write-Host "Используем каталог Yandex Cloud: $folderId" -Foregr
 
 # 1. Service account
 Write-Host "`n[1/5] Настраиваем сервисный аккаунт $ServiceAccountName..." -ForegroundColor Yellow
-$saJson = yc iam service-account get $ServiceAccountName --format json 2>$null
+$saJson = Invoke-YcTry @('iam', 'service-account', 'get', $ServiceAccountName, '--format', 'json')
 if (-not $saJson) {
   yc iam service-account create --name $ServiceAccountName --description "SA для портала группы 24290907/1091" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Не удалось создать сервисный аккаунт." }
   $saJson = yc iam service-account get $ServiceAccountName --format json
 }
 $saId = ($saJson | ConvertFrom-Json).id
-yc resource-manager folder add-access-binding $folderId --role ydb.editor --subject "serviceAccount:$saId" 2>$null | Out-Null
+[void](Invoke-YcTry @('resource-manager', 'folder', 'add-access-binding', $folderId, '--role', 'ydb.editor', '--subject', "serviceAccount:$saId"))
 
 # 2. YDB Serverless
 Write-Host "[2/5] Создаём/проверяем YDB Serverless ($DbName)..." -ForegroundColor Yellow
-$dbJson = yc ydb database get $DbName --format json 2>$null
+$dbJson = Invoke-YcTry @('ydb', 'database', 'get', $DbName, '--format', 'json')
 if (-not $dbJson) {
   yc ydb database create $DbName --serverless | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Не удалось создать YDB Serverless." }
   $dbJson = yc ydb database get $DbName --format json
 }
 $db = $dbJson | ConvertFrom-Json
@@ -70,9 +86,10 @@ $authSecretBytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($authSecretBytes)
 $authSecret = [Convert]::ToBase64String($authSecretBytes) -replace '[^a-zA-Z0-9]', ''
 
-$funcJson = yc serverless function get $FunctionName --format json 2>$null
+$funcJson = Invoke-YcTry @('serverless', 'function', 'get', $FunctionName, '--format', 'json')
 if (-not $funcJson) {
   yc serverless function create --name $FunctionName --description "API портала 24290907/1091" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Не удалось создать Cloud Function." }
 }
 
 $zipPath = Join-Path $env:TEMP "group-1091-api.zip"
@@ -94,6 +111,10 @@ yc serverless function version create `
   --source-path $zipPath `
   --service-account-id $saId `
   --environment "YDB_ENDPOINT=$ydbEndpoint,YDB_DATABASE=$ydbDatabase,YDB_METADATA_CREDENTIALS=1,AUTH_SECRET=$authSecret,ADMIN_EMAIL=$AdminEmail,ADMIN_NAME=$AdminName,ADMIN_PASSWORD=$AdminPassword" | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
+  throw "Не удалось создать версию Cloud Function."
+}
 
 Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 $AdminPassword = $null
@@ -114,11 +135,18 @@ Remove-Item Env:VITE_API_URL -ErrorAction SilentlyContinue
 
 # 5. Create Object Storage bucket & upload dist/
 Write-Host "[5/5] Создаём бакет $BucketName и загружаем сайт..." -ForegroundColor Yellow
-yc storage bucket create --name $BucketName --public-read --default-storage-class standard 2>$null | Out-Null
-yc storage bucket update --name $BucketName --website-settings '{"index":"index.html","error":"index.html"}' | Out-Null
+[void](Invoke-YcTry @('storage', 'bucket', 'create', '--name', $BucketName, '--public-read', '--default-storage-class', 'standard'))
+$wsFile = Join-Path $env:TEMP "group-1091-website.json"
+'{"index":"index.html","error":"index.html"}' | Set-Content -Path $wsFile -Encoding Ascii -NoNewline
+yc storage bucket update --name $BucketName --website-settings-from-file $wsFile | Out-Null
+Remove-Item $wsFile -Force -ErrorAction SilentlyContinue
+if ($LASTEXITCODE -ne 0) {
+  Write-Host "Предупреждение: настройте статический веб-сайт для бакета $BucketName в консоли Object Storage (index.html / index.html)." -ForegroundColor DarkYellow
+}
 
 $distDir = Join-Path $repoRoot "dist"
-Get-ChildItem -Recurse -File $distDir | ForEach-Object {
+Push-Location $distDir
+Get-ChildItem -Recurse -File . | ForEach-Object {
   $rel = $_.FullName.Substring($distDir.Length + 1).Replace('\', '/')
   $ext = $_.Extension.ToLower()
   $ct = switch ($ext) {
@@ -132,8 +160,10 @@ Get-ChildItem -Recurse -File $distDir | ForEach-Object {
     ".webmanifest" { "application/manifest+json; charset=utf-8" }
     default { "application/octet-stream" }
   }
-  yc storage s3api put-object --bucket $BucketName --key $rel --body $_.FullName --content-type $ct | Out-Null
+  yc storage s3api put-object --bucket $BucketName --key $rel --body "@$rel" --content-type $ct | Out-Null
+  if ($LASTEXITCODE -ne 0) { Pop-Location; Pop-Location; throw "Не удалось загрузить файл $rel" }
 }
+Pop-Location
 Pop-Location
 
 Write-Host "`nГОТОВО!" -ForegroundColor Green
