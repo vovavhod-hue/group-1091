@@ -21,7 +21,7 @@ const { TypedValues } = require('ydb-sdk');
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN || '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'Access-Control-Allow-Headers': 'Content-Type, X-Auth-Token, Authorization',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -74,6 +74,8 @@ function parseBody(event) {
 
 function extractBearer(headers) {
   if (!headers) return null;
+  const custom = headers['X-Auth-Token'] || headers['x-auth-token'];
+  if (custom) return String(custom).trim();
   const auth = headers.Authorization || headers.authorization || '';
   if (!auth.startsWith('Bearer ')) return null;
   return auth.slice(7).trim();

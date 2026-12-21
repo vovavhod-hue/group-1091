@@ -35,7 +35,7 @@ export async function ycGet<T>(action: string, useAuth = false): Promise<ApiResp
   const headers: Record<string, string> = {};
   if (useAuth) {
     const token = getYcToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token) headers['X-Auth-Token'] = token;
   }
   try {
     const res = await fetch(url, { method: 'GET', headers });
@@ -57,7 +57,7 @@ export async function ycPost<T>(
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (useAuth) {
     const token = getYcToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token) headers['X-Auth-Token'] = token;
   }
   try {
     const res = await fetch(YANDEX_API_URL, {
