@@ -2,11 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
-  Building2,
   Calendar,
   Clock,
+  ExternalLink,
   LayoutGrid,
   List,
+  MapPin,
   Pencil,
   Plus,
   RefreshCw,
@@ -23,7 +24,6 @@ import {
 import { useApp } from '../context/AppContext';
 import { getEffectiveDayOfWeek, pluralizeRu } from '../lib/utils';
 import { LessonParity, LessonType, ScheduleEntry } from '../types';
-import { PolytechWidget } from '../components/PolytechWidget';
 import {
   Badge,
   btnDanger,
@@ -49,8 +49,9 @@ export function SchedulePage() {
   } = useApp();
 
   const [parityFilter, setParityFilter] = useState<'auto' | 'odd' | 'even'>('auto');
+  const [subgroupFilter, setSubgroupFilter] = useState<'all' | '1' | '2'>('all');
   const [selectedDay, setSelectedDay] = useState<number>(() => getEffectiveDayOfWeek());
-  const [viewMode, setViewMode] = useState<'online' | 'day' | 'week'>('online');
+  const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [syncing, setSyncing] = useState(false);
   const [showBells, setShowBells] = useState(false);
 
@@ -62,9 +63,10 @@ export function SchedulePage() {
   const [formSubjectId, setFormSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [formType, setFormType] = useState<LessonType>('lecture');
   const [formRoom, setFormRoom] = useState('');
-  const [formBuilding, setFormBuilding] = useState('Главный');
+  const [formBuilding, setFormBuilding] = useState('Энгельса');
   const [formTeacher, setFormTeacher] = useState('');
   const [formParity, setFormParity] = useState<LessonParity>('both');
+  const [formSubgroup, setFormSubgroup] = useState<'' | '1' | '2'>('');
   const [formNote, setFormNote] = useState('');
 
   // Quick replacement announcement modal
@@ -81,9 +83,20 @@ export function SchedulePage() {
   const visibleLessons = useMemo(
     () =>
       data.schedule
-        .filter((e) => e.parity === 'both' || e.parity === effectiveParity)
-        .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.pairNumber - b.pairNumber),
-    [data.schedule, effectiveParity]
+        .filter((e) => {
+          if (e.parity !== 'both' && e.parity !== effectiveParity) return false;
+          if (subgroupFilter !== 'all' && e.subgroup && String(e.subgroup) !== subgroupFilter) {
+            return false;
+          }
+          return true;
+        })
+        .sort(
+          (a, b) =>
+            a.dayOfWeek - b.dayOfWeek ||
+            a.pairNumber - b.pairNumber ||
+            (a.subgroup ?? 0) - (b.subgroup ?? 0)
+        ),
+    [data.schedule, effectiveParity, subgroupFilter]
   );
 
   const dayLessons = useMemo(
@@ -104,9 +117,10 @@ export function SchedulePage() {
     setFormSubjectId(firstSub?.id ?? '');
     setFormType('lecture');
     setFormRoom('');
-    setFormBuilding('ИТ-корпус');
+    setFormBuilding('Энгельса');
     setFormTeacher(firstSub?.teacher ?? '');
     setFormParity('both');
+    setFormSubgroup('');
     setFormNote('');
     setLessonModalOpen(true);
   };
@@ -121,6 +135,7 @@ export function SchedulePage() {
     setFormBuilding(entry.building);
     setFormTeacher(entry.teacher);
     setFormParity(entry.parity);
+    setFormSubgroup(entry.subgroup ? String(entry.subgroup) as '1' | '2' : '');
     setFormNote(entry.note ?? '');
     setLessonModalOpen(true);
   };
@@ -134,15 +149,16 @@ export function SchedulePage() {
       subjectId: formSubjectId,
       type: formType,
       room: formRoom.trim(),
-      building: formBuilding.trim() || 'Главный',
+      building: formBuilding.trim() || 'Энгельса',
       teacher: formTeacher.trim() || subjectMap[formSubjectId]?.teacher || 'Преподаватель',
       parity: formParity,
+      subgroup: formSubgroup === '1' ? 1 as const : formSubgroup === '2' ? 2 as const : null,
       note: formNote.trim() || undefined,
     };
     if (editingEntry) {
-      updateScheduleEntry({ ...payload, id: editingEntry.id });
+      void updateScheduleEntry({ ...payload, id: editingEntry.id });
     } else {
-      addScheduleEntry(payload);
+      void addScheduleEntry(payload);
     }
     setLessonModalOpen(false);
   };
@@ -150,7 +166,7 @@ export function SchedulePage() {
   const handleSaveReplacement = (e: React.FormEvent) => {
     e.preventDefault();
     if (!replaceTitle.trim() || !replaceBody.trim()) return;
-    addAnnouncement({
+    void addAnnouncement({
       title: replaceTitle.trim(),
       body: replaceBody.trim(),
       kind: 'replacement',
@@ -161,25 +177,35 @@ export function SchedulePage() {
     setReplaceModalOpen(false);
   };
 
+  const formatRoomText = (room: string, building: string) => {
+    if (building === 'Дистант' || room === 'Онлайн') return 'Дистант';
+    if (!room || room === 'Уточняется' || room === '—') return `${building} · ауд. уточняется`;
+    return `${building}, каб. ${room}`;
+  };
+
   return (
     <div className="animate-fade-in space-y-5">
       <SectionHeader
         title="Расписание"
-        subtitle={
-          viewMode === 'online'
-            ? `Группа ${data.groupId} · живые данные с polytech-schedule.ru (преподаватели, кабинеты, замены)`
-            : `Группа ${data.groupId} · сейчас ${
-                effectiveParity === 'odd'
-                  ? 'нечётная неделя (числитель)'
-                  : 'чётная неделя (знаменатель)'
-              }`
-        }
+        subtitle={`Группа ${data.groupId} · ${
+          effectiveParity === 'odd' ? 'числитель (нечётная неделя)' : 'знаменатель (чётная неделя)'
+        }`}
         actions={
           <>
             <button type="button" onClick={() => setShowBells(true)} className={btnSecondary}>
-              <Bell className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" />
+              <Bell className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" strokeWidth={1.5} />
               Звонки
             </button>
+            <a
+              href="https://polytech-schedule.ru/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={btnSecondary}
+              title="Открыть источник polytech-schedule.ru"
+            >
+              <ExternalLink className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" strokeWidth={1.5} />
+              ИСПО
+            </a>
             {canManage && data.polytechConfigured && (
               <button
                 type="button"
@@ -190,22 +216,22 @@ export function SchedulePage() {
                 }}
                 className={btnSecondary}
               >
-                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-                Синхронизировать с ИСПО
+                <RefreshCw className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} strokeWidth={1.5} />
+                Синхронизировать
               </button>
             )}
-            {canManage && viewMode !== 'online' && (
+            {canManage && (
               <>
                 <button
                   type="button"
                   onClick={() => setReplaceModalOpen(true)}
                   className={btnSecondary}
                 >
-                  <AlertTriangle className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" />
+                  <AlertTriangle className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" strokeWidth={1.5} />
                   Замена
                 </button>
                 <button type="button" onClick={() => openAddModal()} className={btnPrimary}>
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4" strokeWidth={1.5} />
                   Добавить пару
                 </button>
               </>
@@ -218,22 +244,25 @@ export function SchedulePage() {
       {replacements.map((rep) => (
         <div
           key={rep.id}
-          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 text-sm dark:border-amber-900/60 dark:bg-amber-950/35"
+          className="flex items-start gap-3 rounded-xl border border-[#d97706]/25 bg-[#d97706]/8 px-4 py-3 text-sm dark:border-[#e5a93c]/25 dark:bg-[#e5a93c]/10"
         >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle
+            className="mt-0.5 h-4 w-4 shrink-0 text-[#b45309] dark:text-[#f0c060]"
+            strokeWidth={1.5}
+          />
           <div>
-            <span className="font-semibold text-amber-950 dark:text-amber-100">{rep.title}: </span>
-            <span className="text-amber-900/90 dark:text-amber-200/90">{rep.body}</span>
+            <span className="font-medium text-[#171717] dark:text-[#ededed]">{rep.title}: </span>
+            <span className="text-[#525252] dark:text-[#a1a1a6]">{rep.body}</span>
           </div>
         </div>
       ))}
 
-      {/* Controls: Parity + View mode */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {viewMode !== 'online' ? (
-          <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
+      {/* Unified toolbar: parity · subgroup · view */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
             {[
-              { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Неч.' : 'Чёт.'})` },
+              { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Числ.' : 'Знам.'})` },
               { id: 'odd' as const, label: 'Числитель' },
               { id: 'even' as const, label: 'Знаменатель' },
             ].map((tab) => (
@@ -241,64 +270,69 @@ export function SchedulePage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setParityFilter(tab.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   parityFilter === tab.id
-                    ? 'bg-[#2563eb] text-white shadow-sm'
-                    : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-slate-100'
+                    ? 'bg-[#2563eb] text-white'
+                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
                 }`}
               >
                 {tab.label}
               </button>
             ))}
           </div>
-        ) : (
-          <div />
-        )}
 
-        <div className="inline-flex self-start rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
-          <button
-            type="button"
-            onClick={() => setViewMode('online')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
-              viewMode === 'online'
-                ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
-                : 'text-[#6b6b70] dark:text-[#737373]'
-            }`}
-          >
-            <Calendar className="h-3.5 w-3.5" />
-            Онлайн (ИСПО)
-          </button>
+          <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+            {[
+              { id: 'all' as const, label: 'Все' },
+              { id: '1' as const, label: '1 п/г' },
+              { id: '2' as const, label: '2 п/г' },
+            ].map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSubgroupFilter(opt.id)}
+                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  subgroupFilter === opt.id
+                    ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
+                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
           <button
             type="button"
             onClick={() => setViewMode('day')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               viewMode === 'day'
                 ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
-                : 'text-[#6b6b70] dark:text-[#737373]'
+                : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
             }`}
           >
-            <List className="h-3.5 w-3.5" />
-            Своё · дни
+            <List className="h-3.5 w-3.5" strokeWidth={1.5} />
+            По дням
           </button>
           <button
             type="button"
             onClick={() => setViewMode('week')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               viewMode === 'week'
                 ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
-                : 'text-[#6b6b70] dark:text-[#737373]'
+                : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
             }`}
           >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            Неделя
+            <LayoutGrid className="h-3.5 w-3.5" strokeWidth={1.5} />
+            Вся неделя
           </button>
         </div>
       </div>
 
       {/* Main view */}
-      {viewMode === 'online' ? (
-        <PolytechWidget groupId={data.groupId} />
-      ) : viewMode === 'day' ? (
+      {viewMode === 'day' ? (
         <>
           <div className="grid grid-cols-6 gap-2">
             {DAYS_OF_WEEK.map((d) => {
@@ -310,20 +344,20 @@ export function SchedulePage() {
                   key={d.id}
                   type="button"
                   onClick={() => setSelectedDay(d.id)}
-                  className={`flex flex-col items-center rounded-xl border py-2.5 text-center transition cursor-pointer ${
+                  className={`flex flex-col items-center rounded-xl border py-2.5 text-center transition-colors cursor-pointer ${
                     active
-                      ? 'border-[#2563eb] bg-[#2563eb] text-white '
-                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#ededed]'
+                      ? 'border-[#171717] bg-[#171717] text-white dark:border-[#ededed] dark:bg-[#ededed] dark:text-[#141415]'
+                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#171717]/25 dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#ededed] dark:hover:border-[#ededed]/25'
                   }`}
                 >
                   <span className="text-xs font-medium sm:text-sm">{d.short}</span>
                   <span
-                    className={`mt-0.5 text-[10px] ${
+                    className={`mt-0.5 text-[10px] tabular-nums ${
                       active
-                        ? 'text-white/85'
+                        ? 'text-white/75 dark:text-[#141415]/70'
                         : isToday
-                          ? 'font-semibold text-[#2563eb] dark:text-[#60a5fa]'
-                          : 'text-[#737373]'
+                          ? 'font-medium text-[#2563eb] dark:text-[#60a5fa]'
+                          : 'text-[#85858b]'
                     }`}
                   >
                     {count} {pluralizeRu(count, 'пара', 'пары', 'пар')}
@@ -335,9 +369,9 @@ export function SchedulePage() {
 
           {dayLessons.length === 0 ? (
             <EmptyState
-              icon={<Calendar className="h-6 w-6" />}
+              icon={<Calendar className="h-5 w-5" strokeWidth={1.5} />}
               title="На этот день пар нет"
-              description="На выбранный день занятия не назначены"
+              description="Свободный день — на выбранную неделю занятия не стоят"
               action={
                 canManage ? (
                   <button
@@ -345,124 +379,146 @@ export function SchedulePage() {
                     onClick={() => openAddModal(selectedDay)}
                     className={btnPrimary}
                   >
-                    <Plus className="h-4 w-4" /> Добавить пару
+                    <Plus className="h-4 w-4" strokeWidth={1.5} />
+                    Добавить пару
                   </button>
                 ) : undefined
               }
             />
           ) : (
-            <div className="space-y-3">
-              {dayLessons.map((lesson) => {
-                const sub = subjectMap[lesson.subjectId];
-                const slot = getBellSlotsForDay(lesson.dayOfWeek, data.bellSlots).find(
-                  (b) => b.number === lesson.pairNumber
-                );
-                const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
-                const typeMeta = LESSON_TYPE_META[lesson.type];
+            <Card className="overflow-hidden">
+              <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
+                {dayLessons.map((lesson) => {
+                  const sub = subjectMap[lesson.subjectId];
+                  const slot = getBellSlotsForDay(lesson.dayOfWeek, data.bellSlots).find(
+                    (b) => b.number === lesson.pairNumber
+                  );
+                  const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
+                  const typeMeta = LESSON_TYPE_META[lesson.type];
+                  const isReplacement = Boolean(
+                    lesson.note && lesson.note.toLowerCase().includes('замена')
+                  );
 
-                return (
-                  <Card key={lesson.id} className="overflow-hidden">
-                    <div className="flex items-stretch">
-                      <div className={`w-1.5 shrink-0 ${colors.dot}`} />
-                      <div className="flex flex-1 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-start gap-4">
-                          <div className="flex w-20 shrink-0 flex-col rounded-xl bg-[#f4f4f5] px-2.5 py-2 text-center dark:bg-[#232325]">
-                            <span className="text-[10px] font-semibold  text-[#737373]">
-                              {lesson.pairNumber} пара
-                            </span>
-                            <span className="mt-0.5 font-mono text-sm font-medium text-[#171717] tabular-nums dark:text-[#ededed]">
-                              {slot?.start ?? '—'}
-                            </span>
-                            <span className="font-mono text-[11px] text-[#6b6b70] tabular-nums dark:text-[#737373]">
-                              {slot?.end ?? '—'}
-                            </span>
+                  return (
+                    <div
+                      key={lesson.id}
+                      className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#fafafa] sm:flex-row sm:items-center sm:justify-between dark:hover:bg-[#1f1f22]"
+                    >
+                      <div className="flex items-start gap-4 sm:items-center">
+                        {/* Time rail */}
+                        <div className="w-[74px] shrink-0 font-mono tabular-nums">
+                          <div className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                            {lesson.pairNumber} пара
                           </div>
-
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
-                                {sub?.name ?? 'Предмет'}
-                              </h3>
-                              <Badge className={typeMeta.className}>{typeMeta.label}</Badge>
-                              {lesson.parity !== 'both' && (
-                                <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
-                                  {lesson.parity === 'odd' ? 'Числитель' : 'Знаменатель'}
-                                </Badge>
-                              )}
-                              {lesson.subgroup && (
-                                <Badge className="border-[#2563eb]/20 bg-[#2563eb]/8 text-[#1d4ed8] dark:border-[#60a5fa]/30 dark:bg-[#60a5fa]/12 dark:text-[#93c5fd]">
-                                  Подгруппа {lesson.subgroup}
-                                </Badge>
-                              )}
-                            </div>
-
-                            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#525252] dark:text-[#737373]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Building2 className="h-3.5 w-3.5 text-[#737373]" />
-                                {lesson.building}, ауд.{' '}
-                                <strong className="font-mono text-[#171717] dark:text-[#ededed]">
-                                  {lesson.room}
-                                </strong>
-                              </span>
-                              <span className="inline-flex items-center gap-1.5">
-                                <User className="h-3.5 w-3.5 text-[#737373]" />
-                                {lesson.teacher}
-                              </span>
-                            </div>
-
-                            {lesson.note && (
-                              <p className="mt-2 rounded-lg bg-[#f4f4f5] px-2.5 py-1.5 text-xs text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
-                                {lesson.note}
-                              </p>
-                            )}
+                          <div className="mt-0.5 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                            {slot?.start ?? '—'}
                           </div>
+                          <div className="text-xs text-[#85858b]">{slot?.end ?? '—'}</div>
                         </div>
 
-                        {canManage && (
-                          <div className="flex items-center gap-1.5 self-end sm:self-center">
-                            <button
-                              type="button"
-                              onClick={() => openEditModal(lesson)}
-                              className="rounded-xl border border-[#171717]/10 p-2 text-[#6b6b70] transition hover:bg-[#f4f4f5] hover:text-[#2563eb] cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-[#232325]"
-                              aria-label="Редактировать"
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => deleteScheduleEntry(lesson.id)}
-                              className="rounded-xl border border-[#171717]/10 p-2 text-[#6b6b70] transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-rose-950/60"
-                              aria-label="Удалить"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                        {/* Divider */}
+                        <div className="hidden h-10 w-px bg-[#171717]/10 sm:block dark:bg-[#ededed]/10" />
+
+                        {/* Lesson details */}
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
+                            <h3 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed]">
+                              {sub?.name ?? 'Предмет'}
+                            </h3>
+                            <Badge className={typeMeta.className}>{typeMeta.label}</Badge>
+                            {lesson.subgroup && (
+                              <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                                п/г {lesson.subgroup}
+                              </Badge>
+                            )}
                           </div>
-                        )}
+
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#525252] dark:text-[#a1a1a6]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <User className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
+                              {lesson.teacher}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <MapPin className="h-3.5 w-3.5 text-[#85858b]" strokeWidth={1.5} />
+                              <span
+                                className={
+                                  lesson.building === 'Дистант'
+                                    ? 'text-[#2563eb] dark:text-[#60a5fa]'
+                                    : ''
+                                }
+                              >
+                                {formatRoomText(lesson.room, lesson.building)}
+                              </span>
+                            </span>
+                          </div>
+
+                          {lesson.note && (
+                            <p
+                              className={`mt-1.5 text-xs ${
+                                isReplacement
+                                  ? 'text-[#b45309] dark:text-[#e5a93c]'
+                                  : 'text-[#6b6b70] dark:text-[#85858b]'
+                              }`}
+                            >
+                              {lesson.note}
+                            </p>
+                          )}
+                        </div>
                       </div>
+
+                      {canManage && (
+                        <div className="flex items-center gap-1 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(lesson)}
+                            className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-[#f4f4f5] hover:text-[#171717] cursor-pointer dark:hover:bg-[#232325] dark:hover:text-[#ededed]"
+                            aria-label="Редактировать"
+                          >
+                            <Pencil className="h-4 w-4" strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void deleteScheduleEntry(lesson.id)}
+                            className="rounded-lg p-1.5 text-[#737373] transition-colors hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
+                            aria-label="Удалить"
+                          >
+                            <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  </Card>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            </Card>
           )}
         </>
       ) : (
-        /* Full week grid */
+        /* Clean week grid */
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {DAYS_OF_WEEK.map((d) => {
             const lessons = visibleLessons.filter((l) => l.dayOfWeek === d.id);
+            const isToday = getEffectiveDayOfWeek() === d.id;
             return (
-              <Card key={d.id} className="p-4">
-                <div className="mb-3 flex items-center justify-between border-b border-[#171717]/8 pb-2.5 dark:border-[#ededed]/8">
-                  <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">{d.full}</h3>
-                  <span className="text-xs text-[#737373]">
+              <Card key={d.id} className="overflow-hidden">
+                <div className="flex items-center justify-between border-b border-[#171717]/8 px-4 py-3 dark:border-[#ededed]/8">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                      {d.full}
+                    </h3>
+                    {isToday && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#2563eb] dark:bg-[#60a5fa]" />
+                    )}
+                  </div>
+                  <span className="text-xs text-[#85858b] tabular-nums">
                     {lessons.length} {pluralizeRu(lessons.length, 'пара', 'пары', 'пар')}
                   </span>
                 </div>
                 {lessons.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-[#737373]">Выходной</p>
+                  <p className="px-4 py-8 text-center text-xs text-[#85858b]">Пар нет</p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-[#171717]/6 dark:divide-[#ededed]/6">
                     {lessons.map((l) => {
                       const sub = subjectMap[l.subjectId];
                       const slot = getBellSlotsForDay(l.dayOfWeek, data.bellSlots).find(
@@ -472,21 +528,33 @@ export function SchedulePage() {
                       return (
                         <div
                           key={l.id}
-                          className="rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 p-2.5 dark:border-[#ededed]/8 dark:bg-[#141415]"
+                          onClick={() => canManage && openEditModal(l)}
+                          className={`px-4 py-3 transition-colors ${
+                            canManage ? 'cursor-pointer hover:bg-[#fafafa] dark:hover:bg-[#1f1f22]' : ''
+                          }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] font-semibold text-[#2563eb] tabular-nums dark:text-[#60a5fa]">
-                              {l.pairNumber} · {slot?.start}–{slot?.end}
+                            <span className="font-mono text-[11px] font-medium tabular-nums text-[#6b6b70] dark:text-[#85858b]">
+                              {l.pairNumber} п · {slot?.start}–{slot?.end}
                             </span>
-                            <Badge className={`${typeMeta.className} px-1.5 py-0 text-[10px]`}>
-                              {typeMeta.short}
-                            </Badge>
+                            <div className="flex items-center gap-1">
+                              {l.subgroup && (
+                                <span className="rounded bg-[#f4f4f5] px-1.5 py-0.5 text-[10px] font-medium text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
+                                  п/г {l.subgroup}
+                                </span>
+                              )}
+                              <Badge className={`${typeMeta.className} px-1.5 py-0 text-[10px]`}>
+                                {typeMeta.short}
+                              </Badge>
+                            </div>
                           </div>
-                          <div className="mt-1 text-xs font-medium text-[#171717] dark:text-[#ededed]">
+                          <div className="mt-1 text-sm font-medium text-[#171717] dark:text-[#ededed]">
                             {sub?.name ?? 'Предмет'}
                           </div>
-                          <div className="mt-0.5 text-[11px] text-[#6b6b70] dark:text-[#737373]">
-                            {l.building}, ауд. {l.room} · {l.teacher}
+                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                            <span>{l.teacher}</span>
+                            <span>·</span>
+                            <span>{formatRoomText(l.room, l.building)}</span>
                           </div>
                         </div>
                       );
@@ -521,7 +589,7 @@ export function SchedulePage() {
                     </span>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#85858b]">
-                    <Clock className="h-3.5 w-3.5" />
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
                     {slot.number === 2 && slot.breakAfterMin >= 30
                       ? `обед ${slot.breakAfterMin} мин.`
                       : slot.breakAfterMin > 0
@@ -552,7 +620,7 @@ export function SchedulePage() {
                     </span>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs text-[#6b6b70] dark:text-[#85858b]">
-                    <Clock className="h-3.5 w-3.5" />
+                    <Clock className="h-3.5 w-3.5" strokeWidth={1.5} />
                     {slot.breakAfterMin > 0 ? `перемена ${slot.breakAfterMin} мин.` : 'конец дня'}
                   </span>
                 </div>
@@ -571,7 +639,7 @@ export function SchedulePage() {
         <form onSubmit={handleSaveLesson} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 День недели
               </label>
               <select
@@ -587,7 +655,7 @@ export function SchedulePage() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Номер пары
               </label>
               <select
@@ -605,7 +673,7 @@ export function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -625,10 +693,10 @@ export function SchedulePage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
-                Тип занятия
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                Тип
               </label>
               <select
                 value={formType}
@@ -638,11 +706,11 @@ export function SchedulePage() {
                 <option value="lecture">Лекция</option>
                 <option value="practice">Практика</option>
                 <option value="lab">Лабораторная</option>
-                <option value="exam">Зачёт / Экзамен</option>
+                <option value="exam">Экзамен</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Неделя
               </label>
               <select
@@ -650,28 +718,42 @@ export function SchedulePage() {
                 onChange={(e) => setFormParity(e.target.value as LessonParity)}
                 className={inputClass}
               >
-                <option value="both">Каждую неделю</option>
-                <option value="odd">Только числитель</option>
-                <option value="even">Только знаменатель</option>
+                <option value="both">Каждую</option>
+                <option value="odd">Числитель</option>
+                <option value="even">Знаменатель</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                Подгруппа
+              </label>
+              <select
+                value={formSubgroup}
+                onChange={(e) => setFormSubgroup(e.target.value as '' | '1' | '2')}
+                className={inputClass}
+              >
+                <option value="">Вся группа</option>
+                <option value="1">1 п/г</option>
+                <option value="2">2 п/г</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Корпус
               </label>
               <input
                 type="text"
                 value={formBuilding}
                 onChange={(e) => setFormBuilding(e.target.value)}
-                placeholder="ИТ-корпус"
+                placeholder="Энгельса / Приморский / Дистант"
                 className={inputClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Кабинет
               </label>
               <input
@@ -679,14 +761,14 @@ export function SchedulePage() {
                 required
                 value={formRoom}
                 onChange={(e) => setFormRoom(e.target.value)}
-                placeholder="312"
+                placeholder="325 (ПК)"
                 className={inputClass}
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Преподаватель
             </label>
             <input
@@ -698,14 +780,14 @@ export function SchedulePage() {
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Примечание (необязательно)
             </label>
             <input
               type="text"
               value={formNote}
               onChange={(e) => setFormNote(e.target.value)}
-              placeholder="Например: принести отчёт по ЛР №2"
+              placeholder="Например: замена / консультация / экзамен"
               className={inputClass}
             />
           </div>
@@ -715,7 +797,7 @@ export function SchedulePage() {
               <button
                 type="button"
                 onClick={() => {
-                  deleteScheduleEntry(editingEntry.id);
+                  void deleteScheduleEntry(editingEntry.id);
                   setLessonModalOpen(false);
                 }}
                 className={btnDanger}
@@ -749,7 +831,7 @@ export function SchedulePage() {
       >
         <form onSubmit={handleSaveReplacement} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Заголовок
             </label>
             <input
@@ -762,7 +844,7 @@ export function SchedulePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Подробности
             </label>
             <textarea
