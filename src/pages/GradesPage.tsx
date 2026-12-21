@@ -22,6 +22,7 @@ import {
 import { GradeEntry } from '../types';
 import {
   Badge,
+  btnDanger,
   btnPrimary,
   btnSecondary,
   Card,
@@ -52,20 +53,24 @@ function shortColTag(label: string): string {
 const LABEL_PRESETS = ['Пара', 'Лаб', 'Контрольная', 'Аттестация', 'Экзамен', 'Итог'];
 
 export function GradesPage() {
-  const { data, currentUser, canManage, addGrade, deleteGrade } = useApp();
+  const { data, currentUser, canManage, addGrade, updateGrade, deleteGrade } = useApp();
   const [tab, setTab] = useState<'journal' | 'mine' | 'calculator'>('journal');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
 
-  // Add grade modal
+  // Add/Edit grade modal
   const [gradeModalOpen, setGradeModalOpen] = useState(false);
+  const [editingGrade, setEditingGrade] = useState<GradeEntry | null>(null);
   const [gradeStudentId, setGradeStudentId] = useState(data.students[0]?.id ?? '');
   const [gradeSubjectId, setGradeSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [gradeValue, setGradeValue] = useState<2 | 3 | 4 | 5>(5);
   const [gradeLabel, setGradeLabel] = useState('Пара');
   const [gradeDate, setGradeDate] = useState(getTodayISO());
 
-  // Calculator state
+  // Gradebook student selection (admins/managers can inspect any student)
   const myStudentId = currentUser?.id ?? data.students[0]?.id ?? '';
+  const [viewedStudentId, setViewedStudentId] = useState(myStudentId);
+  const activeGradebookStudentId = canManage ? viewedStudentId || myStudentId : myStudentId;
+  // Calculator state
   const [calcStudentId, setCalcStudentId] = useState(myStudentId);
   const [calcSubjectId, setCalcSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [simulatedGrades, setSimulatedGrades] = useState<(2 | 3 | 4 | 5)[]>([]);
@@ -73,6 +78,7 @@ export function GradesPage() {
   const activeSubject = data.subjects.find((s) => s.id === selectedSubjectId);
 
   const openQuickAdd = (stuId: string, subId: string, date = getTodayISO(), label = 'Пара') => {
+    setEditingGrade(null);
     setGradeStudentId(stuId);
     setGradeSubjectId(subId);
     setGradeDate(date);
@@ -81,17 +87,41 @@ export function GradesPage() {
     setGradeModalOpen(true);
   };
 
-  const handleAddGrade = (e: React.FormEvent) => {
+  const openEditGrade = (g: GradeEntry) => {
+    if (!canManage) return;
+    setEditingGrade(g);
+    setGradeStudentId(g.studentId);
+    setGradeSubjectId(g.subjectId);
+    setGradeValue(g.value);
+    setGradeLabel(g.label);
+    setGradeDate(g.date);
+    setGradeModalOpen(true);
+  };
+
+  const handleSaveGrade = (e: React.FormEvent) => {
     e.preventDefault();
     if (!gradeStudentId || !gradeSubjectId) return;
-    void addGrade({
-      studentId: gradeStudentId,
-      subjectId: gradeSubjectId,
-      value: gradeValue,
-      label: gradeLabel.trim() || 'Оценка',
-      date: gradeDate,
-    });
+    const cleanLabel = gradeLabel.trim() || 'Оценка';
+    if (editingGrade) {
+      void updateGrade({
+        ...editingGrade,
+        studentId: gradeStudentId,
+        subjectId: gradeSubjectId,
+        value: gradeValue,
+        label: cleanLabel,
+        date: gradeDate,
+      });
+    } else {
+      void addGrade({
+        studentId: gradeStudentId,
+        subjectId: gradeSubjectId,
+        value: gradeValue,
+        label: cleanLabel,
+        date: gradeDate,
+      });
+    }
     setGradeModalOpen(false);
+    setEditingGrade(null);
   };
 
   // Columns for the single-subject paper-journal grid (regular grades grouped by date; final grade gets its own sticky column)
@@ -138,9 +168,9 @@ export function GradesPage() {
     return { dates, dateTagMap, byStudent, hasFinals: finals.length > 0 };
   }, [data.grades, data.students, selectedSubjectId]);
 
-  // Personal gradebook stats
+  // Personal / selected student gradebook stats
   const myGradesData = useMemo(() => {
-    const stuGrades = data.grades.filter((g) => g.studentId === myStudentId);
+    const stuGrades = data.grades.filter((g) => g.studentId === activeGradebookStudentId);
     const overallAvg = calcAverage(stuGrades);
     const perSubject = data.subjects.map((sub) => {
       const list = stuGrades
@@ -153,7 +183,7 @@ export function GradesPage() {
     });
     const scholarship = getScholarshipStatus(perSubject.map((x) => x.avg));
     return { totalCount: stuGrades.length, overallAvg, perSubject, scholarship };
-  }, [data.grades, data.subjects, myStudentId]);
+  }, [data.grades, data.subjects, activeGradebookStudentId]);
 
   // Calculator computations
   const calcData = useMemo(() => {
@@ -228,7 +258,7 @@ export function GradesPage() {
       <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
         {[
           { id: 'journal' as const, label: 'Журнал группы', icon: Table2 },
-          { id: 'mine' as const, label: 'Мои оценки', icon: User },
+          { id: 'mine' as const, label: canManage ? 'Оценки студента' : 'Мои оценки', icon: User },
           { id: 'calculator' as const, label: 'Калькулятор', icon: Calculator },
         ].map((item) => {
           const Icon = item.icon;
@@ -546,9 +576,9 @@ export function GradesPage() {
                                             key={g.id}
                                             type="button"
                                             disabled={!canManage}
-                                            onClick={() => handleGradeDelete(g)}
+                                            onClick={() => openEditGrade(g)}
                                             title={`${g.label} · ${formatDateShort(g.date)}${
-                                              canManage ? ' (клик — удалить)' : ''
+                                              canManage ? ' (клик — изменить)' : ''
                                             }`}
                                             className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
                                               g.value
@@ -588,9 +618,9 @@ export function GradesPage() {
                                   <button
                                     type="button"
                                     disabled={!canManage}
-                                    onClick={() => handleGradeDelete(latestFinal)}
+                                    onClick={() => openEditGrade(latestFinal)}
                                     title={`${latestFinal.label} · ${formatDateShort(latestFinal.date)}${
-                                      canManage ? ' (клик — удалить)' : ''
+                                      canManage ? ' (клик — изменить)' : ''
                                     }`}
                                     className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
                                       latestFinal.value
@@ -624,7 +654,7 @@ export function GradesPage() {
 
               {canManage && (
                 <div className="border-t border-[#171717]/8 px-4 py-2.5 text-[11px] text-[#6b6b70] dark:border-[#ededed]/8 dark:text-[#85858b]">
-                  Клик по <span className="font-mono">+</span> в пустой клетке — поставить оценку на эту дату; клик по самой оценке — удалить.
+                  Клик по <span className="font-mono">+</span> в пустой клетке — поставить оценку; клик по оценке — изменить или удалить.
                 </div>
               )}
             </Card>
@@ -632,9 +662,29 @@ export function GradesPage() {
         </div>
       )}
 
-      {/* ===== TAB 2: MY GRADES (Personal gradebook) ===== */}
+      {/* ===== TAB 2: MY GRADES / STUDENT GRADEBOOK (Admin can pick any student) ===== */}
       {tab === 'mine' && (
         <div className="space-y-4">
+          {canManage && (
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="text-xs font-medium text-[#6b6b70] dark:text-[#85858b]">
+                Студент:
+              </label>
+              <select
+                value={activeGradebookStudentId}
+                onChange={(e) => setViewedStudentId(e.target.value)}
+                className={`${inputClass} max-w-xs`}
+              >
+                {data.students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.fullName}
+                    {s.id === currentUser?.id ? ' (Вы)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Card className="p-4">
               <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Общий средний балл</div>
@@ -688,21 +738,38 @@ export function GradesPage() {
                         list.map((g) => (
                           <div
                             key={g.id}
-                            title={`${g.label} · ${formatDateShort(g.date)}`}
+                            title={`${g.label} · ${formatDateShort(g.date)}${
+                              canManage ? ' (клик — изменить)' : ''
+                            }`}
                             className="flex flex-col items-center"
                           >
-                            <span
+                            <button
+                              type="button"
+                              disabled={!canManage}
+                              onClick={() => openEditGrade(g)}
                               className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
                                 g.value
-                              )} ${isFinalGrade(g) ? 'ring-1 ring-[#2563eb]/40' : ''}`}
+                              )} ${isFinalGrade(g) ? 'ring-1 ring-[#2563eb]/40' : ''} ${
+                                canManage ? 'cursor-pointer hover:opacity-80' : 'cursor-default'
+                              }`}
                             >
                               {g.value}
-                            </span>
+                            </button>
                             <span className="mt-0.5 font-mono text-[9px] tabular-nums text-[#85858b]">
                               {isFinalGrade(g) ? 'итог' : formatDateShort(g.date)}
                             </span>
                           </div>
                         ))
+                      )}
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openQuickAdd(activeGradebookStudentId, sub.id)}
+                          title={`Добавить оценку по предмету ${sub.shortName}`}
+                          className="mb-3 inline-flex h-7 w-7 items-center justify-center rounded-md border border-dashed border-[#171717]/15 text-xs text-[#85858b] transition-colors hover:border-[#2563eb] hover:text-[#2563eb] cursor-pointer dark:border-[#ededed]/15 dark:hover:border-[#60a5fa] dark:hover:text-[#60a5fa]"
+                        >
+                          +
+                        </button>
                       )}
                     </div>
 
@@ -926,13 +993,16 @@ export function GradesPage() {
         </div>
       )}
 
-      {/* Add grade modal */}
+      {/* Add / Edit grade modal */}
       <Modal
         open={gradeModalOpen}
-        title="Выставить оценку"
-        onClose={() => setGradeModalOpen(false)}
+        title={editingGrade ? 'Редактировать оценку' : 'Выставить оценку'}
+        onClose={() => {
+          setGradeModalOpen(false);
+          setEditingGrade(null);
+        }}
       >
-        <form onSubmit={handleAddGrade} className="space-y-3.5">
+        <form onSubmit={handleSaveGrade} className="space-y-3.5">
           <div>
             <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Студент
@@ -1027,17 +1097,37 @@ export function GradesPage() {
               </button>
             ))}
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setGradeModalOpen(false)}
-              className={btnSecondary}
-            >
-              Отмена
-            </button>
-            <button type="submit" className={btnPrimary}>
-              Сохранить
-            </button>
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {editingGrade ? (
+              <button
+                type="button"
+                onClick={() => {
+                  handleGradeDelete(editingGrade);
+                  setGradeModalOpen(false);
+                  setEditingGrade(null);
+                }}
+                className={btnDanger}
+              >
+                Удалить
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setGradeModalOpen(false);
+                  setEditingGrade(null);
+                }}
+                className={btnSecondary}
+              >
+                Отмена
+              </button>
+              <button type="submit" className={btnPrimary}>
+                Сохранить
+              </button>
+            </div>
           </div>
         </form>
       </Modal>

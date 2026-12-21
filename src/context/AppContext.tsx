@@ -168,6 +168,7 @@ interface AppContextValue {
   deleteAnnouncement: (id: string) => Promise<void>;
   // Grades
   addGrade: (grade: Omit<GradeEntry, 'id'>) => Promise<void>;
+  updateGrade: (grade: GradeEntry) => Promise<void>;
   deleteGrade: (id: string) => Promise<void>;
   // Attendance
   addAttendanceSession: (
@@ -1134,6 +1135,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [data.groupId, handleDbError, notify]
   );
 
+  const updateGrade = useCallback(
+    async (grade: GradeEntry) => {
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost<{ item: GradeEntry }>('grade.update', { grade });
+        if (!res.ok || !res.data?.item) return handleDbError(res.error);
+        setData((prev) => ({
+          ...prev,
+          grades: prev.grades.map((g) => (g.id === grade.id ? res.data!.item : g)),
+        }));
+        notify('Оценка обновлена');
+        return;
+      }
+      const { error } = await supabase
+        .from('grades')
+        .update({
+          student_id: grade.studentId,
+          subject_id: grade.subjectId,
+          value: grade.value,
+          label: grade.label,
+          grade_date: grade.date,
+          weight: grade.weight ?? 1,
+        })
+        .eq('id', grade.id);
+      if (error) return handleDbError(error);
+      setData((prev) => ({
+        ...prev,
+        grades: prev.grades.map((g) => (g.id === grade.id ? grade : g)),
+      }));
+      notify('Оценка обновлена');
+    },
+    [handleDbError, notify]
+  );
+
   const deleteGrade = useCallback(
     async (id: string) => {
       if (IS_YANDEX_BACKEND) {
@@ -1667,7 +1701,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addSubject, updateSubject, deleteSubject,
     syncPolytechSchedule,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
-    addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
+    addAnnouncement, deleteAnnouncement, addGrade, updateGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
     addHomework, deleteHomework, toggleHomeworkDone,
     addLabTopic, deleteLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,

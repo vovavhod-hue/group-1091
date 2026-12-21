@@ -142,6 +142,7 @@ const MUTATING_ACTIONS = new Set([
   'announcement.add',
   'announcement.delete',
   'grade.add',
+  'grade.update',
   'grade.delete',
   'attendance.addSession',
   'attendance.setStatus',
@@ -982,10 +983,42 @@ async function handleRequest(event, context, meta) {
     }
 
     // --- GRADES ---
-    if (action === 'grade.add') {
+    if (action === 'grade.add' || action === 'grade.update') {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const raw = body.grade || {};
+      const val = Number(raw.value);
+      if (![2, 3, 4, 5].includes(val)) {
+        return respond(400, { error: 'Оценка должна быть 2, 3, 4 или 5.' });
+      }
+      if (!raw.studentId || !raw.subjectId) {
+        return respond(400, { error: 'Укажите студента и предмет.' });
+      }
+      if (action === 'grade.update') {
+        const id = String(raw.id || '').trim();
+        if (!id) return respond(400, { error: 'Не указана оценка.' });
+        const existing = await getItem(`g#${gId}#grades`, id);
+        if (!existing) return respond(404, { error: 'Оценка не найдена.' });
+        const saved = {
+          ...existing,
+          id,
+          studentId: String(raw.studentId),
+          subjectId: String(raw.subjectId),
+          value: val,
+          label: String(raw.label || 'Оценка').trim() || 'Оценка',
+          date: String(raw.date || existing.date),
+          weight: Number(raw.weight ?? existing.weight ?? 1) || 1,
+        };
+        await upsertItem(`g#${gId}#grades`, id, saved);
+        return respond(200, { item: saved });
+      }
       const id = uid('gr');
-      const saved = { ...(body.grade || {}), id };
+      const saved = {
+        ...raw,
+        id,
+        value: val,
+        label: String(raw.label || 'Оценка').trim() || 'Оценка',
+        weight: Number(raw.weight ?? 1) || 1,
+      };
       await upsertItem(`g#${gId}#grades`, id, saved);
       return respond(200, { item: saved });
     }
