@@ -29,6 +29,26 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, expected);
 }
 
+function generateVerificationCode() {
+  return crypto.randomInt(100000, 1000000).toString();
+}
+
+function hashVerificationCode(email, code) {
+  return crypto
+    .createHmac('sha256', getAuthSecret())
+    .update(`${String(email).trim().toLowerCase()}:${String(code).trim()}`)
+    .digest('hex');
+}
+
+function verifyCodeHash(email, code, expectedHex) {
+  if (!expectedHex || typeof expectedHex !== 'string') return false;
+  const derivedHex = hashVerificationCode(email, code);
+  const a = Buffer.from(derivedHex, 'hex');
+  const b = Buffer.from(expectedHex, 'hex');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 function base64UrlEncode(input) {
   return Buffer.from(input)
     .toString('base64')
@@ -94,6 +114,9 @@ function verifyToken(token) {
 module.exports = {
   hashPassword,
   verifyPassword,
+  generateVerificationCode,
+  hashVerificationCode,
+  verifyCodeHash,
   signToken,
   verifyToken,
 };

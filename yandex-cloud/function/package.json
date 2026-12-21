@@ -5,6 +5,7 @@
   "description": "Serverless API для портала группы 24290907/1091 (Yandex Cloud Functions + YDB Serverless)",
   "main": "index.js",
   "dependencies": {
+    "nodemailer": "10.6.10",
     "ydb-sdk": "^5.9.0"
   }
 }

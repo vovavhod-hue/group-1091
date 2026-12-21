@@ -1,18 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowLeft,
   Eye,
   EyeOff,
   Loader2,
+  MailCheck,
   Moon,
   Sun,
 } from 'lucide-react';
 import { DEFAULT_GROUP_ID } from '../config/groups';
 import { useApp } from '../context/AppContext';
-import { BrandMark, btnAccent, inputClass } from './ui';
+import { BrandMark, btnAccent, btnSecondary, inputClass } from './ui';
 
 export function AuthScreen() {
-  const { login, register, groups, theme, toggleTheme } = useApp();
+  const { login, register, verifyEmail, resendVerificationCode, groups, theme, toggleTheme } =
+    useApp();
   const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [cooldown, setCooldown] = useState(0);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -23,19 +29,56 @@ export function AuthScreen() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [cooldown]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setInfo(null);
     setSubmitting(true);
     try {
+      if (pendingEmail) {
+        const res = await verifyEmail(pendingEmail, code);
+        if (!res.ok) setError(res.error ?? 'Неверный код');
+        return;
+      }
+
       if (mode === 'register') {
         const res = await register({ name, email, password, groupId });
-        if (!res.ok) setError(res.error ?? 'Ошибка регистрации');
-        else if (res.info) setInfo(res.info);
+        if (!res.ok) {
+          setError(res.error ?? 'Ошибка регистрации');
+        } else if (res.pendingVerification) {
+          setPendingEmail(res.email || email.trim().toLowerCase());
+          setCode('');
+          setCooldown(res.cooldownSeconds ?? 60);
+          setInfo('Мы отправили 6-значный код подтверждения на вашу почту');
+        } else if (res.info) {
+          setInfo(res.info);
+        }
       } else {
         const res = await login(email, password);
         if (!res.ok) setError(res.error ?? 'Ошибка входа');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!pendingEmail || cooldown > 0 || submitting) return;
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const res = await resendVerificationCode(pendingEmail);
+      if (!res.ok) setError(res.error ?? 'Не удалось отправить код');
+      else {
+        setCooldown(res.cooldownSeconds ?? 60);
+        setInfo('Новый код отправлен. Проверьте «Входящие» и «Спам»');
       }
     } finally {
       setSubmitting(false);
@@ -77,7 +120,7 @@ export function AuthScreen() {
           </button>
         </div>
 
-        {/* Left column (desktop): quiet editorial overview */}
+        {/* Left column (desktop) */}
         <div className="hidden flex-1 flex-col lg:flex">
           <div className="flex items-center gap-3">
             <BrandMark className="h-9 w-9" />
@@ -109,21 +152,28 @@ export function AuthScreen() {
           </div>
 
           <p className="mt-6 text-xs text-[#6b6b70] dark:text-[#85858b]">
-            Новые пользователи получают роль «Студент». Старосту и зам. старосты назначает
-            администратор.
+            Новые пользователи подтверждают почту 6-значным кодом и получают роль «Студент».
           </p>
         </div>
 
-        {/* Right column: calm graphite auth card */}
+        {/* Right column: auth card */}
         <div className="w-full lg:w-[392px] lg:shrink-0">
           <div className="surface-card rounded-2xl p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
-                  {mode === 'register' ? 'Регистрация' : 'Вход'}
+                  {pendingEmail
+                    ? 'Подтверждение почты'
+                    : mode === 'register'
+                      ? 'Регистрация'
+                      : 'Вход'}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#6b6b70] dark:text-[#85858b]">
-                  {mode === 'register' ? 'Создайте профиль в группе' : 'Почта и пароль от портала'}
+                  {pendingEmail
+                    ? pendingEmail
+                    : mode === 'register'
+                      ? 'Создайте профиль в группе'
+                      : 'Почта и пароль от портала'}
                 </p>
               </div>
               <button
@@ -140,120 +190,153 @@ export function AuthScreen() {
               </button>
             </div>
 
-            <div className="mb-5 grid grid-cols-2 rounded-lg bg-[#f4f4f5] p-1 dark:bg-[#141415]">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setError(null);
-                  setInfo(null);
-                }}
-                className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                  mode === 'login'
-                    ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
-                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
-                }`}
-              >
-                Вход
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('register');
-                  setError(null);
-                  setInfo(null);
-                }}
-                className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-                  mode === 'register'
-                    ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
-                    : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
-                }`}
-              >
-                Регистрация
-              </button>
-            </div>
+            {!pendingEmail && (
+              <div className="mb-5 grid grid-cols-2 rounded-lg bg-[#f4f4f5] p-1 dark:bg-[#141415]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setError(null);
+                    setInfo(null);
+                  }}
+                  className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
+                      : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+                  }`}
+                >
+                  Вход
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('register');
+                    setError(null);
+                    setInfo(null);
+                  }}
+                  className={`h-8 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    mode === 'register'
+                      ? 'bg-white text-[#171717] shadow-xs dark:bg-[#232325] dark:text-[#ededed]'
+                      : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+                  }`}
+                >
+                  Регистрация
+                </button>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === 'register' && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
-                    Имя и фамилия
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Иван Петров"
-                    className={inputClass}
-                    autoComplete="name"
-                  />
-                </div>
+              {pendingEmail ? (
+                <>
+                  <div className="flex items-start gap-2.5 rounded-lg border border-[#171717]/8 bg-[#f4f4f5] p-3 text-xs text-[#525252] dark:border-[#ededed]/8 dark:bg-[#141415] dark:text-[#a1a1a6]">
+                    <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
+                    <span>
+                      Введите 6-значный код из письма. Код действует 10 минут, проверьте папку
+                      «Спам», если письма нет.
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                      Код подтверждения
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={6}
+                      value={code}
+                      onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="000000"
+                      className={`${inputClass} py-3 text-center font-mono text-xl font-medium tracking-[0.35em] tabular-nums`}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  {mode === 'register' && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                        Имя и фамилия
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Иван Петров"
+                        className={inputClass}
+                        autoComplete="name"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                      Электронная почта
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="student@example.com"
+                      className={inputClass}
+                      autoComplete="email"
+                    />
+                  </div>
+
+                  {mode === 'register' && (
+                    <div>
+                      <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                        Группа
+                      </label>
+                      <select
+                        required
+                        value={groupId}
+                        onChange={(e) => setGroupId(e.target.value)}
+                        className={`${inputClass} font-mono`}
+                      >
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                      Пароль
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder={mode === 'register' ? 'От 6 символов' : 'Пароль'}
+                        className={`${inputClass} pr-10`}
+                        autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                        className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" strokeWidth={1.5} />
+                        ) : (
+                          <Eye className="h-4 w-4" strokeWidth={1.5} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </>
               )}
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
-                  Электронная почта
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@example.com"
-                  className={inputClass}
-                  autoComplete="email"
-                />
-              </div>
-
-              {mode === 'register' && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
-                    Группа
-                  </label>
-                  <select
-                    required
-                    value={groupId}
-                    onChange={(e) => setGroupId(e.target.value)}
-                    className={`${inputClass} font-mono`}
-                  >
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
-                  Пароль
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder={mode === 'register' ? 'От 6 символов' : 'Пароль'}
-                    className={`${inputClass} pr-10`}
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded-md p-1 text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" strokeWidth={1.5} />
-                    ) : (
-                      <Eye className="h-4 w-4" strokeWidth={1.5} />
-                    )}
-                  </button>
-                </div>
-              </div>
 
               {error && (
                 <div className="rounded-lg border border-[#dc2626]/25 bg-[#dc2626]/8 px-3 py-2 text-xs text-[#b91c1c] dark:border-[#e5484d]/30 dark:bg-[#e5484d]/12 dark:text-[#f87171]">
@@ -267,23 +350,58 @@ export function AuthScreen() {
                 </div>
               )}
 
-              <button type="submit" disabled={submitting} className={`${btnAccent} h-10 w-full`}>
+              <button
+                type="submit"
+                disabled={submitting || (pendingEmail !== null && code.length !== 6)}
+                className={`${btnAccent} h-10 w-full`}
+              >
                 {submitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.5} />
                     Выполняем...
                   </>
+                ) : pendingEmail ? (
+                  'Подтвердить и создать аккаунт'
                 ) : mode === 'register' ? (
-                  'Создать аккаунт'
+                  'Отправить код на почту'
                 ) : (
                   'Войти'
                 )}
               </button>
+
+              {pendingEmail && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingEmail(null);
+                      setCode('');
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    Изменить почту
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={cooldown > 0 || submitting}
+                    onClick={() => void handleResend()}
+                    className={`${btnSecondary} h-8 px-3 text-xs`}
+                  >
+                    {cooldown > 0 ? `Повторить через ${cooldown} с` : 'Отправить снова'}
+                  </button>
+                </div>
+              )}
             </form>
 
-            <p className="mt-5 text-center text-xs text-[#6b6b70] dark:text-[#85858b]">
-              Роли старосты и зам. старосты выдаёт администратор
-            </p>
+            {!pendingEmail && (
+              <p className="mt-5 text-center text-xs text-[#6b6b70] dark:text-[#85858b]">
+                Роли старосты и зам. старосты выдаёт администратор
+              </p>
+            )}
           </div>
         </div>
       </div>

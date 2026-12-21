@@ -112,6 +112,10 @@ interface AuthResult {
   ok: boolean;
   error?: string;
   info?: string;
+  pendingVerification?: boolean;
+  email?: string;
+  cooldownSeconds?: number;
+  smtpMissing?: boolean;
 }
 
 interface AppContextValue {
@@ -139,10 +143,13 @@ interface AppContextValue {
   // Auth
   login: (email: string, password: string) => Promise<AuthResult>;
   register: (input: RegisterInput) => Promise<AuthResult>;
+  verifyEmail: (email: string, code: string) => Promise<AuthResult>;
+  resendVerificationCode: (email: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
   updateProfileName: (name: string) => Promise<void>;
   // Admin actions
   updateMemberRole: (userId: string, role: UserRole) => Promise<void>;
+  updateMemberName: (userId: string, name: string) => Promise<void>;
   addGroup: (id: string, subtitle?: string) => Promise<AuthResult>;
   // Schedule
   addScheduleEntry: (entry: Omit<ScheduleEntry, 'id'>) => Promise<void>;
@@ -593,19 +600,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!groups.some((g) => g.id === groupId)) return { ok: false, error: 'Выберите группу из списка.' };
 
       if (IS_YANDEX_BACKEND) {
-        const res = await ycPost<YcStatePayload>(
+        const res = await ycPost<
+          YcStatePayload & {
+            pendingVerification?: boolean;
+            email?: string;
+            cooldownSeconds?: number;
+            smtpMissing?: boolean;
+          }
+        >(
           'auth.register',
           { name: cleanName, email: cleanEmail, password, groupId },
           false
         );
-        if (!res.ok || !res.data?.token) {
-          return { ok: false, error: res.error || 'Ошибка регистрации.' };
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: res.error || 'Ошибка регистрации.',
+            smtpMissing: res.status === 503,
+          };
+        }
+        if (res.data?.pendingVerification) {
+          return {
+            ok: true,
+            pendingVerification: true,
+            email: res.data.email || cleanEmail,
+            cooldownSeconds: res.data.cooldownSeconds ?? 60,
+          };
+        }
+        if (!res.data?.token) {
+          return { ok: false, error: 'Не удалось завершить регистрацию.' };
         }
         setYcToken(res.data.token);
         setCurrentUser(res.data.user);
         setData(res.data.data);
         saveOfflineSnapshot(res.data.data);
-        notify(`Добро пожаловать в группу ${groupId}, ${cleanName}!`);
+        notify(`Добро пожаловать в группу ${groupId}`);
         return { ok: true };
       }
 
@@ -626,6 +655,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
     },
     [groups, loadFromSupabase, notify]
+  );
+
+  const verifyEmail = useCallback(
+    async (email: string, code: string): Promise<AuthResult> => {
+      const cleanEmail = email.trim().toLowerCase();
+      const cleanCode = code.replace(/\D/g, '');
+      if (cleanCode.length !== 6) {
+        return { ok: false, error: 'Введите 6-значный код из письма.' };
+      }
+      const res = await ycPost<YcStatePayload>(
+        'auth.verifyEmail',
+        { email: cleanEmail, code: cleanCode },
+        false
+      );
+      if (!res.ok || !res.data?.token) {
+        return { ok: false, error: res.error || 'Не удалось подтвердить код.' };
+      }
+      setYcToken(res.data.token);
+      setCurrentUser(res.data.user);
+      setData(res.data.data);
+      saveOfflineSnapshot(res.data.data);
+      notify('Почта подтверждена, аккаунт создан');
+      return { ok: true };
+    },
+    [notify]
+  );
+
+  const resendVerificationCode = useCallback(
+    async (email: string): Promise<AuthResult> => {
+      const res = await ycPost<{ ok: boolean; cooldownSeconds?: number }>(
+        'auth.resendCode',
+        { email: email.trim().toLowerCase() },
+        false
+      );
+      if (!res.ok) {
+        return { ok: false, error: res.error || 'Не удалось отправить код повторно.' };
+      }
+      notify('Новый код отправлен на почту', 'info');
+      return { ok: true, cooldownSeconds: res.data?.cooldownSeconds ?? 60 };
+    },
+    [notify]
   );
 
   const logout = useCallback(async () => {
@@ -689,6 +759,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       notify('Роль участника обновлена');
     },
     [currentUser, data.students, handleDbError, notify]
+  );
+
+  const updateMemberName = useCallback(
+    async (userId: string, name: string) => {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      const trimmed = name.trim();
+      if (trimmed.length < 2 || trimmed.length > 80) {
+        notify('Имя должно содержать от 2 до 80 символов', 'error');
+        return;
+      }
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('admin.updateName', { userId, name: trimmed });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ full_name: trimmed })
+          .eq('id', userId);
+        if (error) return handleDbError(error);
+      }
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.id === userId ? { ...s, fullName: trimmed, shortName: makeShortName(trimmed) } : s
+        ),
+        labQueue: prev.labQueue.map((q) =>
+          q.studentId === userId ? { ...q, studentName: trimmed } : q
+        ),
+      }));
+      if (userId === currentUser.id) {
+        setCurrentUser((prev) => (prev ? { ...prev, name: trimmed } : prev));
+      }
+      notify('Имя участника обновлено');
+    },
+    [currentUser, handleDbError, notify]
   );
 
   const addGroup = useCallback(
@@ -1372,7 +1477,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     route, navigate, theme, toggleTheme, authLoading, dataLoading, isOfflineFallback,
     currentUser, groups, data, currentParity, isAdmin, canManage, toasts, dismissToast,
     notify, refreshData, canInstallPwa: Boolean(deferredPrompt), isPwaInstalled, promptInstallPwa,
-    login, register, logout, updateProfileName, updateMemberRole, addGroup,
+    login, register, verifyEmail, resendVerificationCode, logout, updateProfileName,
+    updateMemberRole, updateMemberName, addGroup,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
     addAnnouncement, deleteAnnouncement, addGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,

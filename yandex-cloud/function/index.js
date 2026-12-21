@@ -1,6 +1,19 @@
 'use strict';
 
-const { hashPassword, verifyPassword, signToken, verifyToken } = require('./auth');
+const {
+  hashPassword,
+  verifyPassword,
+  generateVerificationCode,
+  hashVerificationCode,
+  verifyCodeHash,
+  signToken,
+  verifyToken,
+} = require('./auth');
+const { isSmtpConfigured, sendVerificationCodeEmail } = require('./mailer');
+
+const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
+const RESEND_COOLDOWN_MS = 60 * 1000; // 60 секунд
+const MAX_VERIFY_ATTEMPTS = 5;
 const {
   AVATAR_PALETTE,
   uid,
@@ -198,7 +211,19 @@ module.exports.handler = async function (event, context) {
 
     // Проверка доступности функции без тяжёлой инициализации YDB
     if (action === 'health') {
-      return respond(200, { ok: true, backend: 'yandex-cloud', region: 'ru-central1' });
+      return respond(200, {
+        ok: true,
+        backend: 'yandex-cloud',
+        region: 'ru-central1',
+        smtpConfigured: isSmtpConfigured(),
+      });
+    }
+
+    if (action === 'auth.config') {
+      return respond(200, {
+        emailVerificationRequired: true,
+        smtpConfigured: isSmtpConfigured(),
+      });
     }
 
     await ensureInitialized(context);
@@ -223,11 +248,15 @@ module.exports.handler = async function (event, context) {
       const password = String(body.password || '');
       const groupId = String(body.groupId || '').trim();
 
-      if (name.length < 2) return respond(400, { error: 'Введите имя и фамилию (минимум 2 символа).' });
+      if (name.length < 2 || name.length > 80) {
+        return respond(400, { error: 'Введите имя и фамилию (от 2 до 80 символов).' });
+      }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return respond(400, { error: 'Укажите корректную электронную почту.' });
       }
-      if (password.length < 6) return respond(400, { error: 'Пароль должен быть минимум 6 символов.' });
+      if (password.length < 6) {
+        return respond(400, { error: 'Пароль должен быть минимум 6 символов.' });
+      }
 
       const group = await getItem('groups', groupId);
       if (!group) return respond(400, { error: 'Выбранная группа не найдена.' });
@@ -237,21 +266,162 @@ module.exports.handler = async function (event, context) {
         return respond(409, { error: 'Аккаунт с такой почтой уже зарегистрирован.' });
       }
 
+      if (!isSmtpConfigured()) {
+        return respond(503, {
+          error:
+            'Отправка кодов подтверждения пока не настроена администратором. Попросите администратора подключить SMTP-почту.',
+          smtpMissing: true,
+        });
+      }
+
+      const prevPending = await getItem('pending_reg', email);
+      if (prevPending && Date.now() - Number(prevPending.lastSentAt || 0) < RESEND_COOLDOWN_MS) {
+        const leftSec = Math.ceil(
+          (RESEND_COOLDOWN_MS - (Date.now() - Number(prevPending.lastSentAt))) / 1000
+        );
+        return respond(429, {
+          error: `Повторная отправка кода доступна через ${leftSec} с.`,
+          cooldownSeconds: leftSec,
+        });
+      }
+
+      const code = generateVerificationCode();
+      const now = Date.now();
+      const pending = {
+        name,
+        email,
+        groupId,
+        passwordHash: hashPassword(password),
+        codeHash: hashVerificationCode(email, code),
+        expiresAt: now + CODE_TTL_MS,
+        lastSentAt: now,
+        attempts: 0,
+      };
+      await upsertItem('pending_reg', email, pending);
+
+      try {
+        await sendVerificationCodeEmail(email, name, code);
+      } catch (mailErr) {
+        console.error('SMTP send failed:', mailErr && mailErr.message);
+        await deleteItem('pending_reg', email);
+        return respond(502, {
+          error: 'Не удалось отправить письмо с кодом. Проверьте почту или настройки SMTP.',
+        });
+      }
+
+      return respond(200, {
+        pendingVerification: true,
+        email,
+        cooldownSeconds: 60,
+      });
+    }
+
+    if (action === 'auth.resendCode') {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!email) return respond(400, { error: 'Укажите почту.' });
+      if (!isSmtpConfigured()) {
+        return respond(503, {
+          error: 'Отправка кодов подтверждения пока не настроена администратором.',
+          smtpMissing: true,
+        });
+      }
+      const pending = await getItem('pending_reg', email);
+      if (!pending) {
+        return respond(404, { error: 'Заявка на регистрацию не найдена. Заполните форму заново.' });
+      }
+      const elapsed = Date.now() - Number(pending.lastSentAt || 0);
+      if (elapsed < RESEND_COOLDOWN_MS) {
+        const leftSec = Math.ceil((RESEND_COOLDOWN_MS - elapsed) / 1000);
+        return respond(429, {
+          error: `Повторная отправка доступна через ${leftSec} с.`,
+          cooldownSeconds: leftSec,
+        });
+      }
+
+      const code = generateVerificationCode();
+      const now = Date.now();
+      const updated = {
+        ...pending,
+        codeHash: hashVerificationCode(email, code),
+        expiresAt: now + CODE_TTL_MS,
+        lastSentAt: now,
+        attempts: 0,
+      };
+      await upsertItem('pending_reg', email, updated);
+
+      try {
+        await sendVerificationCodeEmail(email, pending.name, code);
+      } catch (mailErr) {
+        console.error('SMTP resend failed:', mailErr && mailErr.message);
+        return respond(502, {
+          error: 'Не удалось отправить письмо. Попробуйте позже.',
+        });
+      }
+
+      return respond(200, { ok: true, cooldownSeconds: 60 });
+    }
+
+    if (action === 'auth.verifyEmail') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').replace(/\D/g, '');
+      if (!email || code.length !== 6) {
+        return respond(400, { error: 'Введите 6-значный код из письма.' });
+      }
+
+      const pending = await getItem('pending_reg', email);
+      if (!pending) {
+        return respond(400, {
+          error: 'Код не найден или устарел. Вернитесь к форме и запросите новый код.',
+        });
+      }
+      if (Date.now() > Number(pending.expiresAt || 0)) {
+        await deleteItem('pending_reg', email);
+        return respond(400, {
+          error: 'Срок действия кода истёк (10 минут). Запросите новый код.',
+        });
+      }
+      if (Number(pending.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
+        await deleteItem('pending_reg', email);
+        return respond(429, {
+          error: 'Превышено число попыток. Заполните регистрацию заново.',
+        });
+      }
+
+      if (!verifyCodeHash(email, code, pending.codeHash)) {
+        const nextAttempts = Number(pending.attempts || 0) + 1;
+        if (nextAttempts >= MAX_VERIFY_ATTEMPTS) {
+          await deleteItem('pending_reg', email);
+          return respond(429, {
+            error: 'Превышено число неверных попыток. Запросите новый код.',
+          });
+        }
+        await upsertItem('pending_reg', email, { ...pending, attempts: nextAttempts });
+        const left = MAX_VERIFY_ATTEMPTS - nextAttempts;
+        return respond(400, { error: `Неверный код. Осталось попыток: ${left}.` });
+      }
+
+      const existing = await getUserByEmail(email);
+      if (existing) {
+        await deleteItem('pending_reg', email);
+        return respond(409, { error: 'Аккаунт с такой почтой уже зарегистрирован.' });
+      }
+
       const id = uid('usr');
       const newUser = {
         id,
         email,
-        full_name: name,
-        group_id: groupId,
-        role: 'student', // Роль при регистрации всегда 'student'
+        full_name: pending.name,
+        group_id: pending.groupId,
+        role: 'student',
         subgroup: 1,
         avatar_color: AVATAR_PALETTE[Math.floor(Math.random() * AVATAR_PALETTE.length)],
-        password_hash: hashPassword(password),
+        password_hash: pending.passwordHash,
         created_at: new Date().toISOString(),
       };
       await upsertUser(newUser);
+      await deleteItem('pending_reg', email);
 
-      const token = signToken({ id, email, groupId });
+      const token = signToken({ id, email, groupId: pending.groupId });
       const state = await loadFullGroupState(newUser);
       return respond(201, { token, ...state });
     }
@@ -316,6 +486,35 @@ module.exports.handler = async function (event, context) {
         { $id: TypedValues.utf8(targetId), $role: TypedValues.utf8(nextRole) }
       );
       return respond(200, { ok: true });
+    }
+
+    if (action === 'admin.updateName') {
+      if (!isAdmin) {
+        return respond(403, { error: 'Только администратор может изменять имена участников.' });
+      }
+      const targetId = String(body.userId || '');
+      const fullName = String(body.name || '').trim();
+      if (fullName.length < 2 || fullName.length > 80) {
+        return respond(400, { error: 'Имя должно содержать от 2 до 80 символов.' });
+      }
+      const members = await listUsersByGroup(gId);
+      const target = members.find((m) => m.id === targetId);
+      if (!target) return respond(404, { error: 'Участник не найден.' });
+
+      await query(
+        `DECLARE $id AS Utf8; DECLARE $name AS Utf8; UPDATE portal_users SET full_name = $name WHERE id = $id;`,
+        { $id: TypedValues.utf8(targetId), $name: TypedValues.utf8(fullName) }
+      );
+
+      // Синхронизируем отображаемое имя в живой очереди на лабы
+      const queueItems = await listItemsByPk(`g#${gId}#labQueue`);
+      for (const q of queueItems) {
+        if (q.data.studentId === targetId && q.data.studentName !== fullName) {
+          await upsertItem(`g#${gId}#labQueue`, q.sk, { ...q.data, studentName: fullName });
+        }
+      }
+
+      return respond(200, { ok: true, name: fullName });
     }
 
     if (action === 'admin.addGroup') {

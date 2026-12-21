@@ -1,21 +1,25 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Crown,
   Database,
   Download,
   LogOut,
+  Mail,
+  Pencil,
   Plus,
   RefreshCw,
   Send,
   ShieldCheck,
   Smartphone,
   Users,
+  X,
 } from 'lucide-react';
 import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { SUPABASE_URL } from '../lib/supabase';
-import { IS_YANDEX_BACKEND, YANDEX_API_URL } from '../lib/ycApi';
+import { IS_YANDEX_BACKEND, YANDEX_API_URL, ycGet } from '../lib/ycApi';
 import { getInitials } from '../lib/utils';
 import { UserRole } from '../types';
 import {
@@ -38,6 +42,7 @@ export function SettingsPage() {
     canManage,
     updateProfileName,
     updateMemberRole,
+    updateMemberName,
     addGroup,
     updateSemesterLabel,
     setParityReferenceDate,
@@ -51,6 +56,29 @@ export function SettingsPage() {
   } = useApp();
 
   const [nameInput, setNameInput] = useState(currentUser?.name ?? '');
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editingMemberName, setEditingMemberName] = useState('');
+  const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!IS_YANDEX_BACKEND) return;
+    void ycGet<{ smtpConfigured: boolean }>('auth.config', false).then((res) => {
+      if (res.ok && res.data) setSmtpConfigured(Boolean(res.data.smtpConfigured));
+    });
+  }, []);
+
+  const startEditName = (id: string, currentName: string) => {
+    setEditingMemberId(id);
+    setEditingMemberName(currentName);
+  };
+
+  const saveEditName = async (id: string) => {
+    const trimmed = editingMemberName.trim();
+    if (trimmed.length < 2) return;
+    await updateMemberName(id, trimmed);
+    setEditingMemberId(null);
+    setEditingMemberName('');
+  };
   const [semesterInput, setSemesterInput] = useState(data.semesterLabel);
   const [parityDate, setParityDate] = useState(data.parityReferenceDate);
   const [newGroupId, setNewGroupId] = useState('');
@@ -132,13 +160,56 @@ export function SettingsPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-semibold text-[#171717] dark:text-[#ededed]">
-                          {member.fullName}
-                        </span>
-                        {isSelf && (
-                          <span className="rounded bg-[#2563eb]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
-                            Вы
-                          </span>
+                        {editingMemberId === member.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingMemberName}
+                              onChange={(e) => setEditingMemberName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void saveEditName(member.id);
+                                if (e.key === 'Escape') setEditingMemberId(null);
+                              }}
+                              autoFocus
+                              className="h-7 w-48 rounded-md border border-[#2563eb]/50 bg-white px-2 text-xs text-[#171717] outline-none dark:bg-[#141415] dark:text-[#ededed]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void saveEditName(member.id)}
+                              aria-label="Сохранить имя"
+                              className="flex h-7 w-7 items-center justify-center rounded-md bg-[#2563eb] text-white transition-colors hover:bg-[#1d4ed8] cursor-pointer"
+                            >
+                              <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingMemberId(null)}
+                              aria-label="Отмена"
+                              className="flex h-7 w-7 items-center justify-center rounded-md border border-[#171717]/12 text-[#6b6b70] transition-colors hover:bg-[#f4f4f5] cursor-pointer dark:border-[#ededed]/12 dark:hover:bg-[#232325]"
+                            >
+                              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            <span className="truncate text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                              {member.fullName}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => startEditName(member.id, member.fullName)}
+                              aria-label={`Изменить имя для ${member.fullName}`}
+                              title="Изменить имя"
+                              className="rounded p-1 text-[#737373] transition-colors hover:bg-[#f4f4f5] hover:text-[#171717] cursor-pointer dark:hover:bg-[#232325] dark:hover:text-[#ededed]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                            </button>
+                            {isSelf && (
+                              <span className="rounded bg-[#2563eb]/10 px-1.5 py-0.5 text-[10px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
+                                Вы
+                              </span>
+                            )}
+                          </>
                         )}
                       </div>
                       <div className="truncate font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
@@ -490,6 +561,27 @@ export function SettingsPage() {
             ? 'Портал полностью работает на серверах Yandex Cloud в РФ (Cloud Functions + YDB Serverless + Object Storage) — 100% доступно в Яндекс Браузере без VPN и укладывается в бесплатный Free Tier.'
             : 'Все шрифты (Inter, JetBrains Mono) встроены прямо в сборку без Google Fonts. Для полного переезда на российские серверы Yandex Cloud без VPN запустите скрипт yandex-cloud/deploy.ps1 (инструкция в yandex-cloud/DEPLOY.md).'}
         </p>
+        {IS_YANDEX_BACKEND && isAdmin && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#171717]/8 bg-[#f4f4f5]/70 px-3.5 py-2.5 text-xs dark:border-[#ededed]/8 dark:bg-[#141415]">
+            <div className="flex items-center gap-2 text-[#525252] dark:text-[#a1a1a6]">
+              <Mail className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <span>
+                Подтверждение почты при регистрации (SMTP):{' '}
+                {smtpConfigured === true ? (
+                  <strong className="font-medium text-[#16a34a] dark:text-[#4cc38a]">
+                    активно
+                  </strong>
+                ) : smtpConfigured === false ? (
+                  <strong className="font-medium text-[#d97706] dark:text-[#e5a93c]">
+                    не настроено — запустите yandex-cloud\configure-smtp.ps1
+                  </strong>
+                ) : (
+                  <span>проверяется...</span>
+                )}
+              </span>
+            </div>
+          </div>
+        )}
       </Card>
     </div>
   );
