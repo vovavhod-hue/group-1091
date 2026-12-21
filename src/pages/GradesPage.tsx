@@ -4,8 +4,8 @@ import {
   Plus,
   RotateCcw,
   Table2,
-  Trash2,
   TrendingUp,
+  User,
 } from 'lucide-react';
 import { CONTROL_TYPE_LABELS, SUBJECT_COLORS } from '../config/groups';
 import { useApp } from '../context/AppContext';
@@ -19,6 +19,7 @@ import {
   gradeColorClass,
   pluralizeRu,
 } from '../lib/utils';
+import { GradeEntry } from '../types';
 import {
   Badge,
   btnPrimary,
@@ -29,9 +30,30 @@ import {
   SectionHeader,
 } from '../components/ui';
 
+function isFinalGrade(g: GradeEntry): boolean {
+  const low = g.label.toLowerCase();
+  return low.includes('итог') || low.includes('семестр') || low.includes('экзамен');
+}
+
+function shortColTag(label: string): string {
+  const low = label.toLowerCase();
+  if (low.includes('аттестац')) {
+    const m = label.match(/\(([^)]+)\)/);
+    return m ? `Ат ${m[1]}` : 'Ат';
+  }
+  if (low.includes('часть')) return label.replace(/часть\s*/i, 'Ч.');
+  if (low.includes('лаб')) return label.replace(/лабораторная\s*/i, 'Л');
+  if (low.includes('контрольн')) return 'К/р';
+  if (low.includes('экзамен')) return 'Экз';
+  if (low.includes('итог') || low.includes('семестр')) return 'Итог';
+  return '';
+}
+
+const LABEL_PRESETS = ['Пара', 'Лаб', 'Контрольная', 'Аттестация', 'Экзамен', 'Итог'];
+
 export function GradesPage() {
   const { data, currentUser, canManage, addGrade, deleteGrade } = useApp();
-  const [tab, setTab] = useState<'journal' | 'calculator'>('journal');
+  const [tab, setTab] = useState<'journal' | 'mine' | 'calculator'>('journal');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
 
   // Add grade modal
@@ -39,7 +61,7 @@ export function GradesPage() {
   const [gradeStudentId, setGradeStudentId] = useState(data.students[0]?.id ?? '');
   const [gradeSubjectId, setGradeSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [gradeValue, setGradeValue] = useState<2 | 3 | 4 | 5>(5);
-  const [gradeLabel, setGradeLabel] = useState('Практика');
+  const [gradeLabel, setGradeLabel] = useState('Пара');
   const [gradeDate, setGradeDate] = useState(getTodayISO());
 
   // Calculator state
@@ -48,10 +70,21 @@ export function GradesPage() {
   const [calcSubjectId, setCalcSubjectId] = useState(data.subjects[0]?.id ?? '');
   const [simulatedGrades, setSimulatedGrades] = useState<(2 | 3 | 4 | 5)[]>([]);
 
+  const activeSubject = data.subjects.find((s) => s.id === selectedSubjectId);
+
+  const openQuickAdd = (stuId: string, subId: string, date = getTodayISO(), label = 'Пара') => {
+    setGradeStudentId(stuId);
+    setGradeSubjectId(subId);
+    setGradeDate(date);
+    setGradeLabel(label);
+    setGradeValue(5);
+    setGradeModalOpen(true);
+  };
+
   const handleAddGrade = (e: React.FormEvent) => {
     e.preventDefault();
     if (!gradeStudentId || !gradeSubjectId) return;
-    addGrade({
+    void addGrade({
       studentId: gradeStudentId,
       subjectId: gradeSubjectId,
       value: gradeValue,
@@ -60,6 +93,67 @@ export function GradesPage() {
     });
     setGradeModalOpen(false);
   };
+
+  // Columns for the single-subject paper-journal grid (regular grades grouped by date; final grade gets its own sticky column)
+  const subjectJournal = useMemo(() => {
+    if (selectedSubjectId === 'all') return null;
+    const subGrades = data.grades.filter((g) => g.subjectId === selectedSubjectId);
+    const regular = subGrades.filter((g) => !isFinalGrade(g));
+    const finals = subGrades.filter((g) => isFinalGrade(g));
+
+    const dateTagMap = new Map<string, string>();
+    for (const g of regular) {
+      const prev = dateTagMap.get(g.date);
+      const tag = shortColTag(g.label);
+      if (!prev && tag) dateTagMap.set(g.date, tag);
+    }
+    const dates = Array.from(new Set(regular.map((g) => g.date))).sort();
+
+    const byStudent = new Map<
+      string,
+      {
+        byDate: Map<string, GradeEntry[]>;
+        finals: GradeEntry[];
+        avg: number | null;
+      }
+    >();
+    for (const stu of data.students) {
+      const stuAll = subGrades.filter((g) => g.studentId === stu.id);
+      const byDate = new Map<string, GradeEntry[]>();
+      for (const g of regular.filter((x) => x.studentId === stu.id)) {
+        const arr = byDate.get(g.date) ?? [];
+        arr.push(g);
+        byDate.set(g.date, arr);
+      }
+      const stuFinals = finals
+        .filter((x) => x.studentId === stu.id)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      byStudent.set(stu.id, {
+        byDate,
+        finals: stuFinals,
+        avg: calcAverage(stuAll),
+      });
+    }
+
+    return { dates, dateTagMap, byStudent, hasFinals: finals.length > 0 };
+  }, [data.grades, data.students, selectedSubjectId]);
+
+  // Personal gradebook stats
+  const myGradesData = useMemo(() => {
+    const stuGrades = data.grades.filter((g) => g.studentId === myStudentId);
+    const overallAvg = calcAverage(stuGrades);
+    const perSubject = data.subjects.map((sub) => {
+      const list = stuGrades
+        .filter((g) => g.subjectId === sub.id)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const avg = calcAverage(list);
+      const finals = list.filter(isFinalGrade);
+      const latestFinal = finals[finals.length - 1] ?? null;
+      return { sub, list, avg, latestFinal };
+    });
+    const scholarship = getScholarshipStatus(perSubject.map((x) => x.avg));
+    return { totalCount: stuGrades.length, overallAvg, perSubject, scholarship };
+  }, [data.grades, data.subjects, myStudentId]);
 
   // Calculator computations
   const calcData = useMemo(() => {
@@ -99,89 +193,95 @@ export function GradesPage() {
     };
   }, [data.grades, data.subjects, calcStudentId, calcSubjectId, simulatedGrades]);
 
-  const activeSubject = data.subjects.find((s) => s.id === selectedSubjectId);
+  const handleGradeDelete = (g: GradeEntry) => {
+    if (!canManage) return;
+    if (window.confirm(`Удалить оценку «${g.value}» (${g.label}, ${formatDateShort(g.date)})?`)) {
+      void deleteGrade(g.id);
+    }
+  };
 
   return (
     <div className="animate-fade-in space-y-5">
       <SectionHeader
-        title="Оценки и средний балл"
-        subtitle="Общий журнал группы и калькулятор прогноза стипендии"
+        title="Оценки"
+        subtitle="Журнал по предметам и датам, личная зачётка и калькулятор стипендии"
         actions={
           canManage && (
             <button
               type="button"
-              onClick={() => {
-                setGradeSubjectId(
+              onClick={() =>
+                openQuickAdd(
+                  data.students[0]?.id ?? '',
                   selectedSubjectId !== 'all' ? selectedSubjectId : data.subjects[0]?.id ?? ''
-                );
-                setGradeStudentId(data.students[0]?.id ?? '');
-                setGradeModalOpen(true);
-              }}
+                )
+              }
               className={btnPrimary}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4" strokeWidth={1.5} />
               Выставить оценку
             </button>
           )
         }
       />
 
-      {/* Tabs */}
-      <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
-        <button
-          type="button"
-          onClick={() => setTab('journal')}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${
-            tab === 'journal'
-              ? 'bg-[#2563eb] text-white shadow-sm'
-              : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-white'
-          }`}
-        >
-          <Table2 className="h-4 w-4" />
-          Журнал оценок
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('calculator')}
-          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition cursor-pointer ${
-            tab === 'calculator'
-              ? 'bg-[#2563eb] text-white shadow-sm'
-              : 'text-[#525252] hover:text-[#171717] dark:text-[#737373] dark:hover:text-white'
-          }`}
-        >
-          <Calculator className="h-4 w-4" />
-          Калькулятор и стипендия
-        </button>
+      {/* Mode switcher */}
+      <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+        {[
+          { id: 'journal' as const, label: 'Журнал группы', icon: Table2 },
+          { id: 'mine' as const, label: 'Мои оценки', icon: User },
+          { id: 'calculator' as const, label: 'Калькулятор', icon: Calculator },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:text-sm ${
+                active
+                  ? 'bg-[#171717] text-white dark:bg-[#ededed] dark:text-[#141415]'
+                  : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+              {item.label}
+            </button>
+          );
+        })}
       </div>
 
-      {tab === 'journal' ? (
+      {/* ===== TAB 1: GROUP JOURNAL ===== */}
+      {tab === 'journal' && (
         <div className="space-y-4">
-          {/* Subject filter pills */}
-          <div className="flex flex-wrap gap-2">
+          {/* Single clean scrollable row of subjects */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setSelectedSubjectId('all')}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                 selectedSubjectId === 'all'
                   ? 'border-[#2563eb] bg-[#2563eb] text-white'
-                  : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
+                  : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#171717]/25 dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#a1a1a6] dark:hover:border-[#ededed]/25'
               }`}
             >
-              Сводка по всем предметам
+              Сводка
             </button>
             {data.subjects.map((sub) => {
               const active = selectedSubjectId === sub.id;
+              const pal = SUBJECT_COLORS[sub.color] ?? SUBJECT_COLORS.indigo;
               return (
                 <button
                   key={sub.id}
                   type="button"
                   onClick={() => setSelectedSubjectId(sub.id)}
-                  className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     active
                       ? 'border-[#2563eb] bg-[#2563eb] text-white'
-                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
+                      : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#171717]/25 dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#a1a1a6] dark:hover:border-[#ededed]/25'
                   }`}
                 >
+                  {!active && <span className={`h-1.5 w-1.5 rounded-full ${pal.dot}`} />}
                   {sub.shortName}
                 </button>
               );
@@ -189,90 +289,121 @@ export function GradesPage() {
           </div>
 
           {selectedSubjectId === 'all' ? (
-            /* Full matrix: students x subjects (average) */
+            /* ===== SUMMARY MATRIX (Students × Subjects) ===== */
             <Card className="overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left text-sm">
+                <table className="w-full border-separate border-spacing-0 text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#171717]/10 bg-[#f4f4f5]/80 dark:border-[#ededed]/8 dark:bg-[#232325]">
-                      <th className="sticky left-0 z-10 bg-[#f4f4f5] px-4 py-3 text-xs font-semibold text-[#525252] dark:bg-[#232325] dark:text-[#a1a1a6]">
-                        Студент
+                    <tr>
+                      <th className="sticky left-0 z-30 w-[42px] min-w-[42px] max-w-[42px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-3 text-center font-medium text-[#6b6b70] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
+                        №
+                      </th>
+                      <th className="sticky left-[42px] z-30 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-3 py-3 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
+                        ФИО
                       </th>
                       {data.subjects.map((sub) => (
                         <th
                           key={sub.id}
-                          className="cursor-pointer px-3 py-3 text-center text-xs font-semibold text-[#525252] transition hover:text-[#2563eb] dark:text-[#a1a1a6]"
                           onClick={() => setSelectedSubjectId(sub.id)}
-                          title={`Открыть журнал: ${sub.name}`}
+                          title={`Открыть журнал: ${sub.name} (${sub.teacher})`}
+                          className="min-w-[74px] cursor-pointer border-r border-b-2 border-r-[#171717]/8 border-b-[#171717]/12 bg-[#f4f4f5] px-2 py-2.5 text-center font-medium text-[#525252] transition-colors hover:text-[#2563eb] dark:border-r-[#ededed]/8 dark:border-b-[#ededed]/14 dark:bg-[#232325] dark:text-[#a1a1a6] dark:hover:text-[#60a5fa]"
                         >
-                          <div>{sub.shortName}</div>
-                          <div className="mt-0.5 text-[10px] font-normal text-[#737373]">
-                            {CONTROL_TYPE_LABELS[sub.controlType]}
+                          <div className="whitespace-nowrap">{sub.shortName}</div>
+                          <div className="mt-0.5 text-[10px] font-normal text-[#85858b]">
+                            {sub.controlType === 'exam'
+                              ? 'Экз'
+                              : sub.controlType === 'diff_credit'
+                                ? 'ДЗ'
+                                : 'Зач'}
                           </div>
                         </th>
                       ))}
-                      <th className="px-4 py-3 text-center text-xs font-semibold text-[#1d4ed8] dark:text-[#93c5fd]">
-                        Средний
+                      <th className="sticky right-0 z-30 w-[76px] min-w-[76px] max-w-[76px] border-b-2 border-l-2 border-[#171717]/12 bg-[#e8f0fe] px-2 py-3 text-center font-medium text-[#1d4ed8] dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
+                        Ср. балл
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
-                    {data.students.map((stu) => {
+                  <tbody>
+                    {data.students.map((stu, rowIdx) => {
                       const stuGrades = data.grades.filter((g) => g.studentId === stu.id);
                       const overallAvg = calcAverage(stuGrades);
                       const isMe = currentUser?.id === stu.id;
+                      const cellBg = isMe
+                        ? 'bg-[#eff6ff] dark:bg-[#1b2434]'
+                        : rowIdx % 2 === 1
+                          ? 'bg-[#fafafa] dark:bg-[#1d1d20]'
+                          : 'bg-white dark:bg-[#19191b]';
 
                       return (
-                        <tr
-                          key={stu.id}
-                          className={
-                            isMe
-                              ? 'bg-[#2563eb]/5 dark:bg-[#60a5fa]/6'
-                              : 'hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/50'
-                          }
-                        >
+                        <tr key={stu.id}>
                           <td
-                            className={`sticky left-0 z-10 whitespace-nowrap px-4 py-3 text-xs font-semibold text-[#171717] dark:text-[#ededed] ${
-                              isMe
-                                ? 'bg-[#2563eb]/8 dark:bg-[#19191b]'
-                                : 'bg-white dark:bg-[#19191b]'
-                            }`}
+                            className={`sticky left-0 z-20 w-[42px] min-w-[42px] max-w-[42px] border-r border-b border-[#171717]/10 px-2 py-2.5 text-center font-mono text-[11px] tabular-nums text-[#85858b] dark:border-[#ededed]/8 ${cellBg}`}
                           >
-                            {stu.fullName}
-                            {isMe && (
-                              <span className="ml-1.5 rounded bg-[#2563eb]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
-                                Вы
-                              </span>
-                            )}
+                            {rowIdx + 1}.
+                          </td>
+                          <td
+                            title={stu.fullName}
+                            className={`sticky left-[42px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b border-[#171717]/12 px-3 py-2.5 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
+                          >
+                            <div className="flex items-center gap-1.5 overflow-hidden">
+                              <span className="truncate">{stu.fullName}</span>
+                              {isMe && (
+                                <span className="shrink-0 rounded bg-[#2563eb]/12 px-1 py-0.5 text-[9px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/18 dark:text-[#93c5fd]">
+                                  Вы
+                                </span>
+                              )}
+                            </div>
                           </td>
                           {data.subjects.map((sub) => {
-                            const subGrades = stuGrades.filter((g) => g.subjectId === sub.id);
-                            const avg = calcAverage(subGrades);
+                            const list = stuGrades.filter((g) => g.subjectId === sub.id);
+                            const avg = calcAverage(list);
+                            const finals = list.filter(isFinalGrade);
+                            const latestFinal = finals[finals.length - 1];
                             return (
-                              <td key={sub.id} className="px-3 py-3 text-center">
-                                {avg !== null ? (
+                              <td
+                                key={sub.id}
+                                className={`border-r border-b border-r-[#171717]/8 border-b-[#171717]/8 px-2 py-2 text-center dark:border-r-[#ededed]/8 dark:border-b-[#ededed]/8 ${cellBg}`}
+                              >
+                                {list.length === 0 ? (
+                                  <span className="text-[#c4c4c8] dark:text-[#3f3f46]">—</span>
+                                ) : (
                                   <button
                                     type="button"
                                     onClick={() => setSelectedSubjectId(sub.id)}
-                                    className={`font-mono text-sm font-medium tabular-nums cursor-pointer hover:underline ${avgTextClass(
-                                      avg
-                                    )}`}
-                                    title={`Оценок: ${subGrades.length}`}
+                                    title={`Оценок: ${list.length}${
+                                      latestFinal ? ` · Итог: ${latestFinal.value}` : ''
+                                    }`}
+                                    className="inline-flex flex-col items-center cursor-pointer hover:opacity-80"
                                   >
-                                    {avg.toFixed(2)}
+                                    {latestFinal ? (
+                                      <>
+                                        <span
+                                          className={`inline-flex h-6 min-w-[26px] items-center justify-center rounded-md border px-1.5 font-mono text-xs font-medium ${gradeColorClass(
+                                            latestFinal.value
+                                          )}`}
+                                        >
+                                          {latestFinal.value}
+                                        </span>
+                                        <span className="mt-0.5 font-mono text-[9px] tabular-nums text-[#85858b]">
+                                          {avg?.toFixed(2)}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span
+                                        className={`font-mono text-xs font-medium tabular-nums ${avgTextClass(
+                                          avg
+                                        )}`}
+                                      >
+                                        {avg?.toFixed(2)}
+                                      </span>
+                                    )}
                                   </button>
-                                ) : (
-                                  <span className="text-[#a1a1a6] dark:text-[#525252]">—</span>
                                 )}
                               </td>
                             );
                           })}
-                          <td className="px-4 py-3 text-center">
-                            <span
-                              className={`inline-flex rounded-lg bg-[#f4f4f5] px-2.5 py-1 font-mono text-xs font-medium tabular-nums dark:bg-[#232325] ${avgTextClass(
-                                overallAvg
-                              )}`}
-                            >
+                          <td className="sticky right-0 z-20 w-[76px] min-w-[76px] max-w-[76px] border-b border-l-2 border-[#171717]/12 bg-[#f0f5ff] px-2 py-2.5 text-center font-mono text-xs font-medium tabular-nums dark:border-[#ededed]/14 dark:bg-[#192334]">
+                            <span className={avgTextClass(overallAvg)}>
                               {overallAvg !== null ? overallAvg.toFixed(2) : '—'}
                             </span>
                           </td>
@@ -282,107 +413,334 @@ export function GradesPage() {
                   </tbody>
                 </table>
               </div>
+              <div className="border-t border-[#171717]/8 px-4 py-2.5 text-[11px] text-[#6b6b70] dark:border-[#ededed]/8 dark:text-[#85858b]">
+                Клик по названию предмета или оценке открывает журнал по датам. Цветная цифра — выставленный итог / экзамен, мелкая строка под ней — средний балл.
+              </div>
             </Card>
           ) : (
-            /* Single subject detailed grades */
+            /* ===== PAPER-JOURNAL GRID FOR ONE SUBJECT (Students × Dates) ===== */
             <Card className="overflow-hidden">
               {activeSubject && (
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#171717]/8 px-5 py-4 dark:border-[#ededed]/8">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#171717]/8 px-5 py-3.5 dark:border-[#ededed]/8">
                   <div className="flex items-center gap-3">
                     <span
-                      className={`h-3 w-3 rounded-full ${
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                         (SUBJECT_COLORS[activeSubject.color] ?? SUBJECT_COLORS.indigo).dot
                       }`}
                     />
                     <div>
-                      <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                      <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                         {activeSubject.name}
                       </h3>
-                      <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
-                        {activeSubject.teacher} · {CONTROL_TYPE_LABELS[activeSubject.controlType]} ·{' '}
-                        {activeSubject.hoursTotal} ч.
+                      <p className="text-xs text-[#6b6b70] dark:text-[#85858b]">
+                        {activeSubject.teacher} · {CONTROL_TYPE_LABELS[activeSubject.controlType]}
+                        {activeSubject.hoursTotal > 0 ? ` · ${activeSubject.hoursTotal} ч.` : ''}
                       </p>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSubjectId('all')}
+                    className="text-xs font-medium text-[#6b6b70] hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
+                  >
+                    ← К сводке
+                  </button>
                 </div>
               )}
 
-              <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
-                {data.students.map((stu) => {
-                  const list = data.grades.filter(
-                    (g) => g.studentId === stu.id && g.subjectId === selectedSubjectId
-                  );
-                  const avg = calcAverage(list);
-                  return (
-                    <div
-                      key={stu.id}
-                      className="flex flex-col gap-2.5 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+              {subjectJournal && subjectJournal.dates.length === 0 && !subjectJournal.hasFinals ? (
+                <div className="px-6 py-12 text-center">
+                  <p className="text-sm font-medium text-[#525252] dark:text-[#ededed]">
+                    По этому предмету оценок пока нет
+                  </p>
+                  {canManage && (
+                    <button
+                      type="button"
+                      onClick={() => openQuickAdd(data.students[0]?.id ?? '', selectedSubjectId)}
+                      className={`${btnSecondary} mt-3`}
                     >
-                      <div className="min-w-44 text-sm font-semibold text-[#171717] dark:text-[#ededed]">
-                        {stu.fullName}
-                      </div>
-                      <div className="flex flex-1 flex-wrap items-center gap-2">
-                        {list.length === 0 ? (
-                          <span className="text-xs text-[#737373]">Оценок пока нет</span>
-                        ) : (
-                          list.map((g) => (
-                            <div
-                              key={g.id}
-                              className={`group inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-semibold ${gradeColorClass(
-                                g.value
-                              )}`}
-                              title={`${g.label} · ${formatDateShort(g.date)}`}
-                            >
-                              <span className="font-mono text-sm font-medium">{g.value}</span>
-                              <span className="text-[10px] opacity-80">{g.label}</span>
-                              {canManage && (
-                                <button
-                                  type="button"
-                                  onClick={() => deleteGrade(g.id)}
-                                  className="ml-0.5 rounded opacity-60 transition hover:opacity-100 cursor-pointer"
-                                  aria-label="Удалить оценку"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
-                              )}
-                            </div>
-                          ))
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3 self-end sm:self-center">
-                        <span
-                          className={`font-mono text-sm font-medium tabular-nums ${avgTextClass(avg)}`}
-                        >
-                          {avg !== null ? avg.toFixed(2) : '—'}
-                        </span>
-                        {canManage && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setGradeStudentId(stu.id);
-                              setGradeSubjectId(selectedSubjectId);
-                              setGradeModalOpen(true);
-                            }}
-                            className="rounded-lg border border-[#171717]/10 px-2 py-1 text-xs font-semibold text-[#525252] transition hover:border-[#2563eb]/35 hover:text-[#2563eb] cursor-pointer dark:border-[#ededed]/12 dark:text-[#a1a1a6]"
-                          >
-                            +
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+                      <Plus className="h-4 w-4" strokeWidth={1.5} />
+                      Поставить первую оценку
+                    </button>
+                  )}
+                </div>
+              ) : (
+                subjectJournal && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-separate border-spacing-0 text-left text-xs">
+                      <thead>
+                        <tr>
+                          <th className="sticky left-0 z-30 w-[42px] min-w-[42px] max-w-[42px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-2.5 text-center font-medium text-[#6b6b70] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
+                            №
+                          </th>
+                          <th className="sticky left-[42px] z-30 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-3 py-2.5 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
+                            ФИО
+                          </th>
+                          {subjectJournal.dates.map((dt) => {
+                            const tag = subjectJournal.dateTagMap.get(dt);
+                            return (
+                              <th
+                                key={dt}
+                                className="min-w-[56px] border-r border-b-2 border-r-[#171717]/8 border-b-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono text-[11px] font-medium tabular-nums text-[#525252] dark:border-r-[#ededed]/8 dark:border-b-[#ededed]/14 dark:bg-[#232325] dark:text-[#a1a1a6]"
+                              >
+                                <div>{formatDateShort(dt)}</div>
+                                {tag && (
+                                  <div className="mt-0.5 font-sans text-[9px] font-normal text-[#85858b]">
+                                    {tag}
+                                  </div>
+                                )}
+                              </th>
+                            );
+                          })}
+                          <th className="sticky right-[60px] z-30 w-[68px] min-w-[68px] max-w-[68px] border-r border-b-2 border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2.5 text-center font-medium text-[#525252] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                            Ср. балл
+                          </th>
+                          <th className="sticky right-0 z-30 w-[60px] min-w-[60px] max-w-[60px] border-b-2 border-[#171717]/12 bg-[#e8f0fe] px-1.5 py-2.5 text-center font-medium text-[#1d4ed8] dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
+                            Итог
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.students.map((stu, rowIdx) => {
+                          const row = subjectJournal.byStudent.get(stu.id);
+                          const isMe = currentUser?.id === stu.id;
+                          const latestFinal = row?.finals[row.finals.length - 1];
+                          const cellBg = isMe
+                            ? 'bg-[#eff6ff] dark:bg-[#1b2434]'
+                            : rowIdx % 2 === 1
+                              ? 'bg-[#fafafa] dark:bg-[#1d1d20]'
+                              : 'bg-white dark:bg-[#19191b]';
+
+                          return (
+                            <tr key={stu.id}>
+                              <td
+                                className={`sticky left-0 z-20 w-[42px] min-w-[42px] max-w-[42px] border-r border-b border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] tabular-nums text-[#85858b] dark:border-[#ededed]/8 ${cellBg}`}
+                              >
+                                {rowIdx + 1}.
+                              </td>
+                              <td
+                                title={stu.fullName}
+                                className={`sticky left-[42px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b border-[#171717]/12 px-3 py-2 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
+                              >
+                                <div className="flex items-center gap-1.5 overflow-hidden">
+                                  <span className="truncate">{stu.fullName}</span>
+                                  {isMe && (
+                                    <span className="shrink-0 rounded bg-[#2563eb]/12 px-1 py-0.5 text-[9px] font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/18 dark:text-[#93c5fd]">
+                                      Вы
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {subjectJournal.dates.map((dt) => {
+                                const cellGrades = row?.byDate.get(dt) ?? [];
+                                return (
+                                  <td
+                                    key={dt}
+                                    className={`border-r border-b border-r-[#171717]/8 border-b-[#171717]/8 p-1 text-center dark:border-r-[#ededed]/8 dark:border-b-[#ededed]/8 ${cellBg}`}
+                                  >
+                                    {cellGrades.length > 0 ? (
+                                      <div className="flex items-center justify-center gap-1">
+                                        {cellGrades.map((g) => (
+                                          <button
+                                            key={g.id}
+                                            type="button"
+                                            disabled={!canManage}
+                                            onClick={() => handleGradeDelete(g)}
+                                            title={`${g.label} · ${formatDateShort(g.date)}${
+                                              canManage ? ' (клик — удалить)' : ''
+                                            }`}
+                                            className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
+                                              g.value
+                                            )} ${
+                                              canManage
+                                                ? 'cursor-pointer hover:opacity-80'
+                                                : 'cursor-default'
+                                            }`}
+                                          >
+                                            {g.value}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    ) : canManage ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => openQuickAdd(stu.id, selectedSubjectId, dt)}
+                                        title={`Поставить оценку за ${formatDateShort(dt)}`}
+                                        className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#c4c4c8] transition-colors hover:bg-[#f4f4f5] hover:text-[#2563eb] cursor-pointer dark:text-[#3f3f46] dark:hover:bg-[#232325] dark:hover:text-[#60a5fa]"
+                                      >
+                                        +
+                                      </button>
+                                    ) : null}
+                                  </td>
+                                );
+                              })}
+
+                              <td className="sticky right-[60px] z-20 w-[68px] min-w-[68px] max-w-[68px] border-r border-b border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono text-xs font-medium tabular-nums dark:border-[#ededed]/14 dark:bg-[#232325]">
+                                <span className={avgTextClass(row?.avg ?? null)}>
+                                  {row?.avg !== null && row?.avg !== undefined
+                                    ? row.avg.toFixed(2)
+                                    : '—'}
+                                </span>
+                              </td>
+                              <td className="sticky right-0 z-20 w-[60px] min-w-[60px] max-w-[60px] border-b border-[#171717]/12 bg-[#f0f5ff] p-1 text-center dark:border-[#ededed]/14 dark:bg-[#192334]">
+                                {latestFinal ? (
+                                  <button
+                                    type="button"
+                                    disabled={!canManage}
+                                    onClick={() => handleGradeDelete(latestFinal)}
+                                    title={`${latestFinal.label} · ${formatDateShort(latestFinal.date)}${
+                                      canManage ? ' (клик — удалить)' : ''
+                                    }`}
+                                    className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
+                                      latestFinal.value
+                                    )} ${canManage ? 'cursor-pointer' : 'cursor-default'}`}
+                                  >
+                                    {latestFinal.value}
+                                  </button>
+                                ) : canManage ? (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openQuickAdd(stu.id, selectedSubjectId, getTodayISO(), 'Итог')
+                                    }
+                                    title="Выставить итог"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[#85858b] hover:bg-white/60 hover:text-[#2563eb] cursor-pointer dark:hover:bg-[#232325]"
+                                  >
+                                    +
+                                  </button>
+                                ) : (
+                                  <span className="text-[#85858b]">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              )}
+
+              {canManage && (
+                <div className="border-t border-[#171717]/8 px-4 py-2.5 text-[11px] text-[#6b6b70] dark:border-[#ededed]/8 dark:text-[#85858b]">
+                  Клик по <span className="font-mono">+</span> в пустой клетке — поставить оценку на эту дату; клик по самой оценке — удалить.
+                </div>
+              )}
             </Card>
           )}
         </div>
-      ) : (
-        /* GPA & Scholarship Calculator */
+      )}
+
+      {/* ===== TAB 2: MY GRADES (Personal gradebook) ===== */}
+      {tab === 'mine' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Card className="p-4">
+              <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Общий средний балл</div>
+              <div
+                className={`mt-1 font-mono text-2xl font-medium tabular-nums ${avgTextClass(
+                  myGradesData.overallAvg
+                )}`}
+              >
+                {myGradesData.overallAvg !== null ? myGradesData.overallAvg.toFixed(2) : '—'}
+              </div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Всего оценок</div>
+              <div className="mt-1 font-mono text-2xl font-medium tabular-nums text-[#171717] dark:text-[#ededed]">
+                {myGradesData.totalCount}
+              </div>
+            </Card>
+            <Card className="col-span-2 p-4 sm:col-span-1">
+              <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Стипендия (прогноз)</div>
+              <div className={`mt-1.5 text-sm font-medium ${myGradesData.scholarship.colorClass}`}>
+                {myGradesData.scholarship.title}
+              </div>
+            </Card>
+          </div>
+
+          <Card className="overflow-hidden">
+            <div className="divide-y divide-[#171717]/8 dark:divide-[#ededed]/8">
+              {myGradesData.perSubject.map(({ sub, list, avg, latestFinal }) => {
+                const pal = SUBJECT_COLORS[sub.color] ?? SUBJECT_COLORS.indigo;
+                return (
+                  <div
+                    key={sub.id}
+                    className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-52">
+                      <div className="flex items-center gap-2">
+                        <span className={`h-2 w-2 shrink-0 rounded-full ${pal.dot}`} />
+                        <span className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                          {sub.name}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 pl-4 text-xs text-[#6b6b70] dark:text-[#85858b]">
+                        {sub.teacher} · {CONTROL_TYPE_LABELS[sub.controlType]}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                      {list.length === 0 ? (
+                        <span className="text-xs text-[#85858b]">Оценок пока нет</span>
+                      ) : (
+                        list.map((g) => (
+                          <div
+                            key={g.id}
+                            title={`${g.label} · ${formatDateShort(g.date)}`}
+                            className="flex flex-col items-center"
+                          >
+                            <span
+                              className={`inline-flex h-7 w-7 items-center justify-center rounded-md border font-mono text-xs font-medium ${gradeColorClass(
+                                g.value
+                              )} ${isFinalGrade(g) ? 'ring-1 ring-[#2563eb]/40' : ''}`}
+                            >
+                              {g.value}
+                            </span>
+                            <span className="mt-0.5 font-mono text-[9px] tabular-nums text-[#85858b]">
+                              {isFinalGrade(g) ? 'итог' : formatDateShort(g.date)}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-3 self-end sm:self-center">
+                      <div className="text-right">
+                        <div className="text-[10px] text-[#85858b]">Ср.</div>
+                        <div
+                          className={`font-mono text-sm font-medium tabular-nums ${avgTextClass(avg)}`}
+                        >
+                          {avg !== null ? avg.toFixed(2) : '—'}
+                        </div>
+                      </div>
+                      {latestFinal && (
+                        <span
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border font-mono text-sm font-medium ${gradeColorClass(
+                            latestFinal.value
+                          )}`}
+                          title={latestFinal.label}
+                        >
+                          {latestFinal.value}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* ===== TAB 3: CALCULATOR ===== */}
+      {tab === 'calculator' && (
         <div className="grid gap-5 lg:grid-cols-3">
           <Card className="p-5 lg:col-span-2">
             <div className="mb-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                   Студент
                 </label>
                 <select
@@ -401,8 +759,8 @@ export function GradesPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
-                  Предмет для симуляции
+                <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Предмет для расчёта
                 </label>
                 <select
                   value={calcSubjectId}
@@ -424,15 +782,18 @@ export function GradesPage() {
             <div className="mb-4 rounded-xl bg-[#f4f4f5] p-4 dark:bg-[#232325]">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-xs font-medium text-[#6b6b70] dark:text-[#737373]">
+                  <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                     Текущие оценки ({calcData.existingGrades.length})
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {calcData.existingGrades.length === 0 ? (
-                      <span className="text-xs text-[#737373]">Пока пусто</span>
+                      <span className="text-xs text-[#85858b]">Пока пусто</span>
                     ) : (
                       calcData.existingGrades.map((v, i) => (
-                        <Badge key={i} className={`${gradeColorClass(v)} font-mono text-sm font-medium`}>
+                        <Badge
+                          key={i}
+                          className={`${gradeColorClass(v)} font-mono text-sm font-medium`}
+                        >
                           {v}
                         </Badge>
                       ))
@@ -440,7 +801,7 @@ export function GradesPage() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-xs text-[#6b6b70] dark:text-[#737373]">Сейчас</div>
+                  <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Сейчас</div>
                   <div
                     className={`font-mono text-2xl font-medium tabular-nums ${avgTextClass(
                       calcData.currentAvg
@@ -454,8 +815,8 @@ export function GradesPage() {
 
             <div className="mb-4">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
-                  Смоделировать будущие оценки (не сохраняется в журнал)
+                <span className="text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Смоделировать будущие оценки (не сохраняется)
                 </span>
                 {simulatedGrades.length > 0 && (
                   <button
@@ -463,7 +824,7 @@ export function GradesPage() {
                     onClick={() => setSimulatedGrades([])}
                     className="inline-flex items-center gap-1 text-xs font-medium text-[#6b6b70] hover:text-[#2563eb] cursor-pointer"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
                     Сбросить
                   </button>
                 )}
@@ -474,7 +835,7 @@ export function GradesPage() {
                     key={g}
                     type="button"
                     onClick={() => setSimulatedGrades((prev) => [...prev, g])}
-                    className={`rounded-xl border px-4 py-2 font-mono text-sm font-medium transition active:scale-95 cursor-pointer ${gradeColorClass(
+                    className={`rounded-lg border px-4 py-2 font-mono text-sm font-medium transition active:scale-95 cursor-pointer ${gradeColorClass(
                       g
                     )}`}
                   >
@@ -484,7 +845,7 @@ export function GradesPage() {
               </div>
               {simulatedGrades.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <span className="text-xs text-[#6b6b70] dark:text-[#737373]">Добавлено:</span>
+                  <span className="text-xs text-[#6b6b70] dark:text-[#85858b]">Добавлено:</span>
                   {simulatedGrades.map((v, i) => (
                     <button
                       key={i}
@@ -492,8 +853,7 @@ export function GradesPage() {
                       onClick={() =>
                         setSimulatedGrades((prev) => prev.filter((_, idx) => idx !== i))
                       }
-                      title="Нажмите, чтобы убрать"
-                      className={`rounded-lg border px-2 py-0.5 font-mono text-xs font-medium cursor-pointer ${gradeColorClass(
+                      className={`rounded-md border px-2 py-0.5 font-mono text-xs font-medium cursor-pointer ${gradeColorClass(
                         v
                       )}`}
                     >
@@ -511,34 +871,32 @@ export function GradesPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30">
-                <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+              <div className="rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/70 p-4 dark:border-[#ededed]/8 dark:bg-[#141415]">
+                <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                   Цель: итоговая «5» (≥ 4.50)
                 </div>
-                <div className="mt-1.5 text-2xl font-medium text-emerald-800 tabular-nums dark:text-emerald-200">
+                <div className="mt-1.5 font-mono text-xl font-medium tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
                   {calcData.fivesFor5 === 0
                     ? 'Уже достигнуто'
                     : typeof calcData.fivesFor5 === 'number'
-                      ? `${calcData.fivesFor5} ${pluralizeRu(calcData.fivesFor5, 'пятёрка', 'пятёрки', 'пятёрок')}`
+                      ? `${calcData.fivesFor5} ${pluralizeRu(
+                          calcData.fivesFor5,
+                          'пятёрка',
+                          'пятёрки',
+                          'пятёрок'
+                        )}`
                       : '—'}
                 </div>
-                <p className="mt-1 text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
-                  подряд без других оценок
-                </p>
               </div>
-
-              <div className="rounded-xl border border-sky-200/80 bg-sky-50/70 p-4 dark:border-sky-900/60 dark:bg-sky-950/30">
-                <div className="text-xs font-semibold text-sky-700 dark:text-sky-300">
+              <div className="rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/70 p-4 dark:border-[#ededed]/8 dark:bg-[#141415]">
+                <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                   Цель: итоговая «4» (≥ 3.50)
                 </div>
-                <div className="mt-1.5 text-2xl font-medium text-sky-800 tabular-nums dark:text-sky-200">
+                <div className="mt-1.5 font-mono text-xl font-medium tabular-nums text-[#2563eb] dark:text-[#60a5fa]">
                   {calcData.foursFor4 === 0
                     ? 'Уже достигнуто'
-                    : `Нужно: ${calcData.foursFor4} «4» или ${calcData.fivesFor4} «5»`}
+                    : `${calcData.foursFor4} «4» или ${calcData.fivesFor4} «5»`}
                 </div>
-                <p className="mt-1 text-[11px] text-sky-700/80 dark:text-sky-300/80">
-                  для прохода на обычную стипендию
-                </p>
               </div>
             </div>
           </Card>
@@ -546,25 +904,23 @@ export function GradesPage() {
           <Card className="flex flex-col justify-between p-5">
             <div>
               <div className="mb-3 flex items-center gap-2">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
-                  <TrendingUp className="h-4 w-4" />
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb]/10 text-[#2563eb] dark:bg-[#60a5fa]/15 dark:text-[#60a5fa]">
+                  <TrendingUp className="h-4 w-4" strokeWidth={1.5} />
                 </div>
-                <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                   Прогноз стипендии
                 </h3>
               </div>
-              <div className={`text-lg font-medium ${calcData.scholarship.colorClass}`}>
+              <div className={`text-base font-medium ${calcData.scholarship.colorClass}`}>
                 {calcData.scholarship.title}
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#525252] dark:text-[#737373]">
+              <p className="mt-2 text-xs leading-relaxed text-[#525252] dark:text-[#85858b]">
                 {calcData.scholarship.description}
               </p>
             </div>
-
-            <div className="mt-5 rounded-xl bg-[#f4f4f5] p-3.5 text-[11px] leading-relaxed text-[#6b6b70] dark:bg-[#232325] dark:text-[#737373]">
-              <strong className="text-[#525252] dark:text-[#ededed]">Как считается:</strong>{' '}
-              средний от 4.50 по всем предметам → повышенная; от 3.50 без троек → обычная; ниже
-              3.50 хотя бы по одному предмету → риск потери академической стипендии.
+            <div className="mt-5 rounded-xl bg-[#f4f4f5] p-3 text-[11px] leading-relaxed text-[#6b6b70] dark:bg-[#232325] dark:text-[#85858b]">
+              От 4.50 по всем предметам — повышенная; от 3.50 без троек — обычная; ниже 3.50 хотя бы
+              по одному — без академической.
             </div>
           </Card>
         </div>
@@ -578,7 +934,7 @@ export function GradesPage() {
       >
         <form onSubmit={handleAddGrade} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Студент
             </label>
             <select
@@ -594,7 +950,7 @@ export function GradesPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Предмет
             </label>
             <select
@@ -610,7 +966,7 @@ export function GradesPage() {
             </select>
           </div>
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+            <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
               Оценка
             </label>
             <div className="grid grid-cols-4 gap-2">
@@ -619,7 +975,7 @@ export function GradesPage() {
                   key={v}
                   type="button"
                   onClick={() => setGradeValue(v)}
-                  className={`rounded-xl border py-2.5 font-mono text-base font-medium transition cursor-pointer ${
+                  className={`rounded-lg border py-2.5 font-mono text-base font-medium transition cursor-pointer ${
                     gradeValue === v
                       ? 'ring-2 ring-[#2563eb] ' + gradeColorClass(v)
                       : 'border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]'
@@ -632,19 +988,19 @@ export function GradesPage() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
-                За что оценка
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                Тип / подпись
               </label>
               <input
                 type="text"
                 value={gradeLabel}
                 onChange={(e) => setGradeLabel(e.target.value)}
-                placeholder="ЛР №2, тест..."
+                placeholder="Пара, ЛР, Итог..."
                 className={inputClass}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+              <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Дата
               </label>
               <input
@@ -654,6 +1010,22 @@ export function GradesPage() {
                 className={inputClass}
               />
             </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {LABEL_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setGradeLabel(preset)}
+                className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                  gradeLabel === preset
+                    ? 'border-[#2563eb] bg-[#2563eb]/10 text-[#1d4ed8] dark:text-[#93c5fd]'
+                    : 'border-[#171717]/10 text-[#6b6b70] hover:border-[#171717]/25 dark:border-[#ededed]/10 dark:text-[#85858b]'
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
