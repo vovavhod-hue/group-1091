@@ -1,0 +1,525 @@
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  Bell,
+  Building2,
+  Clock,
+  Lock,
+  Mail,
+  Megaphone,
+  MessageCircle,
+  Plus,
+  Trash2,
+  Unlock,
+  Users,
+  Vote,
+} from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import {
+  Badge,
+  btnPrimary,
+  btnSecondary,
+  Card,
+  inputClass,
+  Modal,
+  SectionHeader,
+} from '../components/ui';
+
+type UsefulTab = 'polls' | 'announcements' | 'teachers' | 'bells' | 'buildings';
+
+export function UsefulPage() {
+  const {
+    data,
+    currentUser,
+    isStarosta,
+    createPoll,
+    votePoll,
+    togglePollClosed,
+    deletePoll,
+    addAnnouncement,
+    deleteAnnouncement,
+  } = useApp();
+
+  const [tab, setTab] = useState<UsefulTab>('polls');
+
+  // Create poll modal
+  const [pollModalOpen, setPollModalOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollDesc, setPollDesc] = useState('');
+  const [pollOptions, setPollOptions] = useState(['', '', '']);
+
+  // Announcement modal
+  const [annModalOpen, setAnnModalOpen] = useState(false);
+  const [annTitle, setAnnTitle] = useState('');
+  const [annBody, setAnnBody] = useState('');
+  const [annKind, setAnnKind] = useState<'info' | 'replacement' | 'urgent'>('info');
+
+  const handleCreatePoll = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = pollOptions.map((o) => o.trim()).filter(Boolean);
+    if (clean.length < 2) return;
+    createPoll(pollQuestion, clean, pollDesc);
+    setPollQuestion('');
+    setPollDesc('');
+    setPollOptions(['', '', '']);
+    setPollModalOpen(false);
+  };
+
+  const handleCreateAnn = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!annTitle.trim() || !annBody.trim()) return;
+    addAnnouncement({
+      title: annTitle.trim(),
+      body: annBody.trim(),
+      kind: annKind,
+      pinned: annKind === 'replacement',
+    });
+    setAnnTitle('');
+    setAnnBody('');
+    setAnnModalOpen(false);
+  };
+
+  const tabs: { id: UsefulTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'polls', label: 'Опросы', icon: Vote },
+    { id: 'announcements', label: 'Новости и замены', icon: Megaphone },
+    { id: 'teachers', label: 'Преподаватели', icon: Users },
+    { id: 'bells', label: 'Звонки', icon: Bell },
+    { id: 'buildings', label: 'Корпуса', icon: Building2 },
+  ];
+
+  return (
+    <div className="animate-fade-in space-y-5">
+      <SectionHeader
+        title="Полезное и опросы"
+        subtitle="Голосования группы, новости, контакты преподавателей, звонки и корпуса"
+        actions={
+          <>
+            {tab === 'polls' && (
+              <button type="button" onClick={() => setPollModalOpen(true)} className={btnPrimary}>
+                <Plus className="h-4 w-4" />
+                Создать опрос
+              </button>
+            )}
+            {tab === 'announcements' && isStarosta && (
+              <button type="button" onClick={() => setAnnModalOpen(true)} className={btnPrimary}>
+                <Plus className="h-4 w-4" />
+                Объявление
+              </button>
+            )}
+          </>
+        }
+      />
+
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((t) => {
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+                active
+                  ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              <t.icon className="h-4 w-4" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* POLLS */}
+      {tab === 'polls' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {data.polls.map((poll) => {
+            const totalVotes = poll.options.reduce((s, o) => s + o.voterIds.length, 0);
+            return (
+              <Card key={poll.id} className="p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        {poll.question}
+                      </h3>
+                      {poll.closed && (
+                        <Badge className="border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          Завершён
+                        </Badge>
+                      )}
+                    </div>
+                    {poll.description && (
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        {poll.description}
+                      </p>
+                    )}
+                  </div>
+                  {(isStarosta || poll.createdBy === currentUser?.name) && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => togglePollClosed(poll.id)}
+                        title={poll.closed ? 'Открыть опрос' : 'Закрыть опрос'}
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 cursor-pointer dark:hover:bg-slate-800"
+                      >
+                        {poll.closed ? (
+                          <Unlock className="h-4 w-4" />
+                        ) : (
+                          <Lock className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePoll(poll.id)}
+                        title="Удалить опрос"
+                        className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 space-y-2">
+                  {poll.options.map((opt) => {
+                    const pct =
+                      totalVotes > 0 ? Math.round((opt.voterIds.length / totalVotes) * 100) : 0;
+                    const voted = currentUser ? opt.voterIds.includes(currentUser.id) : false;
+
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={poll.closed}
+                        onClick={() => votePoll(poll.id, opt.id)}
+                        className={`relative w-full overflow-hidden rounded-xl border px-3.5 py-2.5 text-left text-sm transition ${
+                          voted
+                            ? 'border-indigo-500 bg-indigo-50/70 font-semibold text-indigo-950 dark:border-indigo-500 dark:bg-indigo-950/45 dark:text-indigo-100'
+                            : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-200'
+                        } ${poll.closed ? 'cursor-default opacity-85' : 'cursor-pointer'}`}
+                      >
+                        <div
+                          className="absolute inset-y-0 left-0 bg-indigo-500/15 transition-all duration-300 dark:bg-indigo-400/20"
+                          style={{ width: `${pct}%` }}
+                        />
+                        <div className="relative flex items-center justify-between gap-2">
+                          <span>{opt.text}</span>
+                          <span className="font-mono text-xs font-bold tabular-nums text-slate-600 dark:text-slate-300">
+                            {opt.voterIds.length} ({pct}%)
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>Автор: {poll.createdBy}</span>
+                  <span>Всего голосов: {totalVotes}</span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ANNOUNCEMENTS */}
+      {tab === 'announcements' && (
+        <div className="space-y-3">
+          {data.announcements.map((ann) => (
+            <Card key={ann.id} className="p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      ann.kind === 'replacement'
+                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300'
+                        : ann.kind === 'urgent'
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/60 dark:text-rose-300'
+                          : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-300'
+                    }`}
+                  >
+                    {ann.kind === 'replacement' ? (
+                      <AlertTriangle className="h-4 w-4" />
+                    ) : (
+                      <Megaphone className="h-4 w-4" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                        {ann.title}
+                      </h3>
+                      <Badge
+                        className={
+                          ann.kind === 'replacement'
+                            ? 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            : ann.kind === 'urgent'
+                              ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                              : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        }
+                      >
+                        {ann.kind === 'replacement'
+                          ? 'Замена'
+                          : ann.kind === 'urgent'
+                            ? 'Срочно'
+                            : 'Объявление'}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                      {ann.body}
+                    </p>
+                    <p className="mt-2 text-[11px] text-slate-400">
+                      {ann.authorName} ·{' '}
+                      {new Date(ann.createdAt).toLocaleDateString('ru-RU', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                </div>
+                {isStarosta && (
+                  <button
+                    type="button"
+                    onClick={() => deleteAnnouncement(ann.id)}
+                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer dark:hover:bg-rose-950/50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* TEACHERS */}
+      {tab === 'teachers' && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {data.teachers.map((t) => (
+            <Card key={t.id} className="p-5">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{t.name}</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{t.role}</p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {t.subjects.map((sub) => (
+                  <Badge
+                    key={sub}
+                    className="border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300"
+                  >
+                    {sub}
+                  </Badge>
+                ))}
+              </div>
+              <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                <div className="flex items-center gap-2">
+                  <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                  {t.office}
+                </div>
+                {t.consultation && (
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    Консультации: {t.consultation}
+                  </div>
+                )}
+                {t.email && (
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 text-slate-400" />
+                    <span className="truncate font-mono">{t.email}</span>
+                  </div>
+                )}
+                {t.telegram && (
+                  <div className="flex items-center gap-2">
+                    <MessageCircle className="h-3.5 w-3.5 text-sky-500" />
+                    <span className="font-mono text-sky-600 dark:text-sky-400">{t.telegram}</span>
+                  </div>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* BELLS */}
+      {tab === 'bells' && (
+        <Card className="max-w-2xl p-5">
+          <div className="space-y-2.5">
+            {data.bellSlots.map((slot) => (
+              <div
+                key={slot.number}
+                className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-800/50"
+              >
+                <div className="flex items-center gap-3.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 font-mono text-sm font-bold text-white">
+                    {slot.number}
+                  </span>
+                  <div>
+                    <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                      {slot.start} — {slot.end}
+                    </div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      90 минут (2 академических часа)
+                    </div>
+                  </div>
+                </div>
+                <Badge className="border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                  {slot.breakAfterMin > 0 ? `Перемена ${slot.breakAfterMin} мин.` : 'Конец дня'}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {/* BUILDINGS */}
+      {tab === 'buildings' && (
+        <div className="grid gap-4 md:grid-cols-3">
+          {data.buildings.map((b) => (
+            <Card key={b.id} className="p-5">
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                <Building2 className="h-5 w-5" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">{b.building}</h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{b.address}</p>
+              <div className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+                <strong className="block text-[11px] text-slate-400">Основные аудитории</strong>
+                <span className="mt-0.5 block">{b.rooms}</span>
+              </div>
+              <p className="mt-2.5 text-xs text-slate-500 dark:text-slate-400">{b.note}</p>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Create poll modal */}
+      <Modal
+        open={pollModalOpen}
+        title="Создать опрос группы"
+        onClose={() => setPollModalOpen(false)}
+      >
+        <form onSubmit={handleCreatePoll} className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Вопрос
+            </label>
+            <input
+              type="text"
+              required
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+              placeholder="Во сколько перенесём пару?"
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Пояснение (необязательно)
+            </label>
+            <input
+              type="text"
+              value={pollDesc}
+              onChange={(e) => setPollDesc(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Варианты ответа (минимум 2)
+            </label>
+            {pollOptions.map((opt, idx) => (
+              <input
+                key={idx}
+                type="text"
+                value={opt}
+                onChange={(e) =>
+                  setPollOptions((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))
+                }
+                placeholder={`Вариант ${idx + 1}`}
+                className={inputClass}
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => setPollOptions((prev) => [...prev, ''])}
+              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer dark:text-indigo-400"
+            >
+              + Добавить вариант
+            </button>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPollModalOpen(false)}
+              className={btnSecondary}
+            >
+              Отмена
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Опубликовать
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Create announcement modal */}
+      <Modal
+        open={annModalOpen}
+        title="Новое объявление"
+        onClose={() => setAnnModalOpen(false)}
+      >
+        <form onSubmit={handleCreateAnn} className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Тип
+            </label>
+            <select
+              value={annKind}
+              onChange={(e) => setAnnKind(e.target.value as 'info' | 'replacement' | 'urgent')}
+              className={inputClass}
+            >
+              <option value="info">Обычное объявление</option>
+              <option value="replacement">Замена / перенос пары</option>
+              <option value="urgent">Срочное</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Заголовок
+            </label>
+            <input
+              type="text"
+              required
+              value={annTitle}
+              onChange={(e) => setAnnTitle(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Текст
+            </label>
+            <textarea
+              required
+              rows={3}
+              value={annBody}
+              onChange={(e) => setAnnBody(e.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setAnnModalOpen(false)} className={btnSecondary}>
+              Отмена
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Опубликовать
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
