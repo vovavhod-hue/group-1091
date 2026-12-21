@@ -124,12 +124,12 @@
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
 .animate-fade-in {
-  animation: fadeInUp 0.28s var(--ease-ui) both;
+  animation: fadeInUp 0.28s var(--ease-ui) backwards;
 }
 
 .dark input:-webkit-autofill,
