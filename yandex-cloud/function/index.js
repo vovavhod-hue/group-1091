@@ -100,12 +100,52 @@ function extractBearer(headers) {
   return auth.slice(7).trim();
 }
 
+const MUTATING_ACTIONS = new Set([
+  'profile.update',
+  'admin.setRole',
+  'admin.updateName',
+  'admin.deleteMember',
+  'group.updateMeta',
+  'subject.add',
+  'subject.update',
+  'subject.delete',
+  'schedule.add',
+  'schedule.update',
+  'schedule.delete',
+  'announcement.add',
+  'announcement.delete',
+  'grade.add',
+  'grade.delete',
+  'attendance.addSession',
+  'attendance.setStatus',
+  'attendance.deleteSession',
+  'homework.add',
+  'homework.delete',
+  'queue.addTopic',
+  'queue.deleteTopic',
+  'queue.join',
+  'queue.leave',
+  'queue.callNext',
+  'queue.markDone',
+  'material.add',
+  'material.delete',
+  'poll.create',
+  'poll.vote',
+  'poll.toggleClosed',
+  'poll.delete',
+]);
+
+async function touchGroup(gId) {
+  await upsertItem(`g#${gId}#meta`, 'rev', { v: Date.now() });
+}
+
 async function loadFullGroupState(user) {
   const gId = user.group_id;
   const [
     groupMeta,
     users,
     bellSlots,
+    revItem,
     subjects,
     schedule,
     announcements,
@@ -124,6 +164,7 @@ async function loadFullGroupState(user) {
     getItem('groups', gId),
     listUsersByGroup(gId),
     getItem(`g#${gId}#meta`, 'bellSlots'),
+    getItem(`g#${gId}#meta`, 'rev'),
     listItemsByPk(`g#${gId}#subjects`),
     listItemsByPk(`g#${gId}#schedule`),
     listItemsByPk(`g#${gId}#announcements`),
@@ -146,10 +187,11 @@ async function loadFullGroupState(user) {
   }
 
   return {
+    rev: Number((revItem && revItem.v) || 0),
     user: mapUserPublic(user),
     data: {
       groupId: gId,
-      semesterLabel: (groupMeta && groupMeta.semesterLabel) || 'Осень 2026 · 2 курс',
+      semesterLabel: (groupMeta && groupMeta.semesterLabel) || 'Осень 2026 · 3 курс',
       parityReferenceDate: (groupMeta && groupMeta.parityReferenceDate) || '2026-09-07',
       subjects: subjects.map((x) => x.data).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
       students: users
@@ -205,7 +247,7 @@ async function loadFullGroupState(user) {
   };
 }
 
-module.exports.handler = async function (event, context) {
+async function handleRequest(event, context, meta) {
   const method = (event.httpMethod || 'GET').toUpperCase();
   if (method === 'OPTIONS') {
     return { statusCode: 204, headers: CORS_HEADERS, isBase64Encoded: false, body: '' };
@@ -471,6 +513,13 @@ module.exports.handler = async function (event, context) {
     const gId = user.group_id;
     const isAdmin = user.role === 'admin';
     const isManager = canManage(user.role);
+    meta.action = action;
+    meta.gId = gId;
+
+    if (action === 'group.rev') {
+      const revItem = await getItem(`g#${gId}#meta`, 'rev');
+      return respond(200, { v: Number((revItem && revItem.v) || 0), role: user.role });
+    }
 
     if (action === 'group.state') {
       const state = await loadFullGroupState(user);
@@ -1033,4 +1082,23 @@ module.exports.handler = async function (event, context) {
     console.error('API Error:', err);
     return respond(500, { error: 'Внутренняя ошибка сервера Yandex Cloud.' });
   }
+}
+
+module.exports.handler = async function (event, context) {
+  const meta = { action: '', gId: '' };
+  const res = await handleRequest(event, context, meta);
+  if (
+    res &&
+    res.statusCode >= 200 &&
+    res.statusCode < 300 &&
+    meta.gId &&
+    MUTATING_ACTIONS.has(meta.action)
+  ) {
+    try {
+      await touchGroup(meta.gId);
+    } catch (err) {
+      console.error('touchGroup failed:', err && err.message);
+    }
+  }
+  return res;
 };

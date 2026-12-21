@@ -77,6 +77,7 @@ export async function ycPost<T>(
 
 export interface YcStatePayload {
   token?: string;
+  rev?: number;
   user: UserProfile;
   data: GroupDataStore;
 }

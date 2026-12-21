@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AVAILABLE_GROUPS, canManageRole, DEFAULT_BELL_SLOTS, DEFAULT_GROUP_ID } from '../config/groups';
 import { supabase, translateAuthError } from '../lib/supabase';
 import {
@@ -217,6 +217,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isPwaInstalled, setIsPwaInstalled] = useState(false);
+  const lastRevRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
 
   const isAdmin = currentUser?.role === 'admin';
   const canManage = canManageRole(currentUser?.role);
@@ -321,10 +323,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const loadFromYandex = useCallback(async () => {
-    setDataLoading(true);
+  const loadFromYandex = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
+    if (!silent) setDataLoading(true);
     const res = await ycGet<YcStatePayload>('group.state', true);
     if (res.ok && res.data) {
+      lastRevRef.current = Number(res.data.rev ?? 0);
       setCurrentUser(res.data.user);
       setData(res.data.data);
       setIsOfflineFallback(false);
@@ -332,7 +336,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else if (res.status === 401) {
       setYcToken(null);
       setCurrentUser(null);
-    } else {
+    } else if (!silent) {
       const cached = loadOfflineSnapshot(DEFAULT_GROUP_ID);
       if (cached) {
         setData(cached);
@@ -340,7 +344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       notify(res.error || 'Нет связи с сервером — показана сохранённая копия', 'info');
     }
-    setDataLoading(false);
+    if (!silent) setDataLoading(false);
   }, [notify]);
 
   const loadFromSupabase = useCallback(async (userId: string) => {
@@ -562,6 +566,47 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [fetchGroups, loadFromYandex, loadFromSupabase]);
 
+  // Автоматическая фоновая синхронизация изменений других пользователей (без F5)
+  useEffect(() => {
+    if (!IS_YANDEX_BACKEND || !currentUser) return;
+    const myRole = currentUser.role;
+
+    const checkForUpdates = async () => {
+      if (document.hidden || syncInFlightRef.current || !getYcToken()) return;
+      syncInFlightRef.current = true;
+      try {
+        const revRes = await ycGet<{ v: number; role?: UserRole }>('group.rev', true);
+        if (!revRes.ok || !revRes.data) {
+          if (revRes.status === 401) {
+            setYcToken(null);
+            setCurrentUser(null);
+          }
+          return;
+        }
+        const serverRev = Number(revRes.data.v ?? 0);
+        const roleChanged = Boolean(revRes.data.role && revRes.data.role !== myRole);
+        if (serverRev !== lastRevRef.current || roleChanged) {
+          await loadFromYandex({ silent: true });
+        }
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => void checkForUpdates(), 6000);
+    const onFocus = () => void checkForUpdates();
+    const onVisibility = () => {
+      if (!document.hidden) void checkForUpdates();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [currentUser, loadFromYandex]);
+
   // =========================================================================
   // AUTH
   // =========================================================================
@@ -577,6 +622,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: res.error || 'Ошибка входа.' };
         }
         setYcToken(res.data.token);
+        lastRevRef.current = Number(res.data.rev ?? 0);
         setCurrentUser(res.data.user);
         setData(res.data.data);
         saveOfflineSnapshot(res.data.data);
@@ -681,6 +727,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: res.error || 'Не удалось подтвердить код.' };
       }
       setYcToken(res.data.token);
+      lastRevRef.current = Number(res.data.rev ?? 0);
       setCurrentUser(res.data.user);
       setData(res.data.data);
       saveOfflineSnapshot(res.data.data);
