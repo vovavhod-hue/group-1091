@@ -219,16 +219,16 @@ export function SettingsPage() {
                   key={member.id}
                   className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <div
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#171717]/10 bg-[#f4f4f5] font-mono text-xs font-medium text-[#171717] dark:border-[#ededed]/10 dark:bg-[#232325] dark:text-[#ededed]"
                     >
                       {getInitials(member.fullName)}
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {editingMemberId === member.id ? (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex w-full items-center gap-1.5 sm:w-auto">
                             <input
                               type="text"
                               value={editingMemberName}
@@ -238,7 +238,7 @@ export function SettingsPage() {
                                 if (e.key === 'Escape') setEditingMemberId(null);
                               }}
                               autoFocus
-                              className="h-7 w-48 rounded-md border border-[#2563eb]/50 bg-white px-2 text-xs text-[#171717] outline-none dark:bg-[#141415] dark:text-[#ededed]"
+                              className="h-8 min-w-0 flex-1 rounded-md border border-[#2563eb]/50 bg-white px-2 text-xs text-[#171717] outline-none sm:h-7 sm:w-48 sm:flex-none dark:bg-[#141415] dark:text-[#ededed]"
                             />
                             <button
                               type="button"
@@ -285,13 +285,13 @@ export function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 self-end sm:self-center">
+                  <div className="flex flex-wrap items-center gap-2 sm:shrink-0 sm:self-center">
                     <Badge className={meta.badgeClass}>{meta.label}</Badge>
                     <select
                       aria-label={`Роль для ${member.fullName}`}
                       value={member.role}
                       onChange={(e) => void updateMemberRole(member.id, e.target.value as UserRole)}
-                      className="w-36 rounded-xl border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] outline-none focus:border-[#2563eb]/50 focus:ring-2 focus:ring-[#2563eb]/20 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed]"
+                      className="min-w-[136px] flex-1 rounded-xl border border-[#171717]/10 bg-white px-3 py-1.5 text-xs font-semibold text-[#525252] outline-none focus:border-[#2563eb]/50 focus:ring-2 focus:ring-[#2563eb]/20 sm:w-36 sm:flex-none dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed]"
                     >
                       <option value="student">Студент</option>
                       <option value="deputy">Зам. старосты</option>
@@ -329,15 +329,15 @@ export function SettingsPage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Profile */}
-        <Card className="space-y-4 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
+        <Card className="min-w-0 space-y-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">
                 <ShieldCheck className="h-4 w-4" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">Мой профиль</h2>
-                <p className="text-xs text-[#6b6b70] dark:text-[#737373]">
+                <p className="break-all text-xs text-[#6b6b70] dark:text-[#737373]">
                   Группа: <span className="font-mono font-semibold">{currentUser?.groupId}</span> ·{' '}
                   {currentUser?.email}
                 </p>
@@ -350,7 +350,7 @@ export function SettingsPage() {
             {roleMeta.description}
           </p>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
               value={nameInput}
@@ -374,7 +374,7 @@ export function SettingsPage() {
         </Card>
 
         {/* Groups & Semester */}
-        <Card className="space-y-4 p-5">
+        <Card className="min-w-0 space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Users className="h-4 w-4" />
@@ -450,7 +450,7 @@ export function SettingsPage() {
                 <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Название семестра
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     value={semesterInput}
@@ -470,7 +470,7 @@ export function SettingsPage() {
                 <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Понедельник первой (нечётной) недели
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <input
                     type="date"
                     value={parityDate}
@@ -491,7 +491,7 @@ export function SettingsPage() {
         </Card>
 
         {/* PWA & Backup */}
-        <Card className="space-y-4 p-5">
+        <Card className="min-w-0 space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Smartphone className="h-4 w-4" />
@@ -506,7 +506,7 @@ export function SettingsPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f4f4f5] px-4 py-3 dark:bg-[#232325]">
+          <div className="flex flex-col items-stretch gap-3 rounded-xl bg-[#f4f4f5] px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:bg-[#232325]">
             <span className="text-xs font-medium text-[#525252] dark:text-[#ededed]">
               {isPwaInstalled
                 ? 'Портал уже установлен как приложение'
@@ -531,7 +531,7 @@ export function SettingsPage() {
         </Card>
 
         {/* Telegram Bot template */}
-        <Card className="space-y-4 p-5">
+        <Card className="min-w-0 space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Send className="h-4 w-4" />
@@ -668,7 +668,7 @@ export function SettingsPage() {
                   className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   {isEditing ? (
-                    <div className="grid w-full gap-2 sm:grid-cols-12">
+                    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12">
                       <input
                         type="text"
                         value={editSubName}
@@ -679,32 +679,32 @@ export function SettingsPage() {
                         }}
                         placeholder="Полное название"
                         autoFocus
-                        className={`${inputClass} sm:col-span-5`}
+                        className={`${inputClass} sm:col-span-2 lg:col-span-5`}
                       />
                       <input
                         type="text"
                         value={editSubShort}
                         onChange={(e) => setEditSubShort(e.target.value)}
                         placeholder="Кратко (напр. РПМ)"
-                        className={`${inputClass} font-mono sm:col-span-2`}
+                        className={`${inputClass} font-mono lg:col-span-2`}
                       />
                       <input
                         type="text"
                         value={editSubTeacher}
                         onChange={(e) => setEditSubTeacher(e.target.value)}
                         placeholder="Преподаватель"
-                        className={`${inputClass} sm:col-span-2`}
+                        className={`${inputClass} lg:col-span-2`}
                       />
                       <select
                         value={editSubControl}
                         onChange={(e) => setEditSubControl(e.target.value as Subject['controlType'])}
-                        className={`${inputClass} sm:col-span-2`}
+                        className={`${inputClass} lg:col-span-2`}
                       >
                         <option value="exam">Экзамен</option>
                         <option value="diff_credit">Диф. зачёт</option>
                         <option value="credit">Зачёт</option>
                       </select>
-                      <div className="flex items-center justify-end gap-1 sm:col-span-1">
+                      <div className="flex items-center justify-end gap-1 lg:col-span-1">
                         <button
                           type="button"
                           onClick={() => void saveEditSubject(sub)}
@@ -774,7 +774,7 @@ export function SettingsPage() {
 
           <form
             onSubmit={(e) => void handleAddSubject(e)}
-            className="mt-4 grid gap-2 border-t border-[#171717]/8 pt-4 sm:grid-cols-12 dark:border-[#ededed]/8"
+            className="mt-4 grid grid-cols-1 gap-2 border-t border-[#171717]/8 pt-4 sm:grid-cols-2 lg:grid-cols-12 dark:border-[#ededed]/8"
           >
             <input
               type="text"
@@ -782,32 +782,32 @@ export function SettingsPage() {
               value={newSubName}
               onChange={(e) => setNewSubName(e.target.value)}
               placeholder="Новый предмет (полное название)"
-              className={`${inputClass} sm:col-span-4`}
+              className={`${inputClass} sm:col-span-2 lg:col-span-4`}
             />
             <input
               type="text"
               value={newSubShort}
               onChange={(e) => setNewSubShort(e.target.value)}
               placeholder="Кратко (напр. ОАиП)"
-              className={`${inputClass} font-mono sm:col-span-2`}
+              className={`${inputClass} font-mono lg:col-span-2`}
             />
             <input
               type="text"
               value={newSubTeacher}
               onChange={(e) => setNewSubTeacher(e.target.value)}
               placeholder="Преподаватель"
-              className={`${inputClass} sm:col-span-2`}
+              className={`${inputClass} lg:col-span-2`}
             />
             <select
               value={newSubControl}
               onChange={(e) => setNewSubControl(e.target.value as Subject['controlType'])}
-              className={`${inputClass} sm:col-span-2`}
+              className={`${inputClass} lg:col-span-2`}
             >
               <option value="exam">Экзамен</option>
               <option value="diff_credit">Диф. зачёт</option>
               <option value="credit">Зачёт</option>
             </select>
-            <button type="submit" className={`${btnSecondary} sm:col-span-2`}>
+            <button type="submit" className={`${btnSecondary} lg:col-span-2`}>
               <Plus className="h-4 w-4" />
               Добавить
             </button>
@@ -816,19 +816,19 @@ export function SettingsPage() {
       )}
 
       {/* Backend Live Status */}
-      <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
+      <Card className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#171717]/8 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/8 dark:bg-[#232325] dark:text-[#a1a1a6]">
               <Database className="h-4 w-4" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                 {IS_YANDEX_BACKEND
                   ? 'База данных Yandex Cloud (YDB Serverless)'
                   : 'Облачная база данных Supabase'}
               </h2>
-              <p className="font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
+              <p className="break-all font-mono text-[11px] text-[#6b6b70] dark:text-[#737373]">
                 {IS_YANDEX_BACKEND
                   ? `${YANDEX_API_URL} · ru-central1`
                   : `${SUPABASE_URL} · eu-central-1`}

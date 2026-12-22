@@ -88,8 +88,8 @@ export function DashboardPage() {
     <div className="animate-fade-in space-y-6">
       {/* Calm context header (no greeting exclamation) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-[28px] font-medium leading-tight tracking-[-0.02em] text-[#171717] sm:text-[32px] dark:text-[#ededed]">
+        <div className="min-w-0">
+          <h1 className="text-[24px] font-medium leading-tight tracking-[-0.02em] text-[#171717] sm:text-[28px] lg:text-[32px] dark:text-[#ededed]">
             {dateTitle}{' '}
             <span className="font-normal text-[#6b6b70] dark:text-[#85858b]">{now.getFullYear()}</span>
           </h1>
@@ -98,7 +98,7 @@ export function DashboardPage() {
             {currentParity === 'odd' ? 'нечётная неделя (числитель)' : 'чётная неделя (знаменатель)'}
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-[#6b6b70] dark:text-[#85858b]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6b6b70] dark:text-[#85858b]">
           <span className="font-mono tabular-nums">{data.groupId}</span>
           <span>·</span>
           <span>{data.semesterLabel}</span>
@@ -139,22 +139,22 @@ export function DashboardPage() {
       )}
 
       {/* Stat cards: pure numbers, label, comparison/context — no decorative icons */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 lg:gap-4">
         <button
           type="button"
           onClick={() => navigate('grades')}
-          className="text-left cursor-pointer"
+          className="min-w-0 text-left cursor-pointer"
         >
-          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+          <Card className="h-full p-3.5 transition-colors hover:border-[#171717]/18 sm:p-5 dark:hover:border-[#ededed]/18">
             <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Средний балл</div>
             <div
-              className={`mt-3 font-mono text-[28px] font-medium leading-none tabular-nums ${avgTextClass(
+              className={`mt-2.5 font-mono text-[22px] font-medium leading-none tabular-nums sm:mt-3 sm:text-[28px] ${avgTextClass(
                 gradeStats.overall
               )}`}
             >
               {gradeStats.overall !== null ? gradeStats.overall.toFixed(2) : '—'}
             </div>
-            <div className="mt-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
+            <div className="mt-2 text-[11px] text-[#6b6b70] sm:text-xs dark:text-[#85858b]">
               {gradeStats.count} оценок в журнале
             </div>
           </Card>
@@ -163,14 +163,14 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('attendance')}
-          className="text-left cursor-pointer"
+          className="min-w-0 text-left cursor-pointer"
         >
-          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+          <Card className="h-full p-3.5 transition-colors hover:border-[#171717]/18 sm:p-5 dark:hover:border-[#ededed]/18">
             <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Посещаемость</div>
-            <div className="mt-3 font-mono text-[28px] font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
+            <div className="mt-2.5 font-mono text-[22px] font-medium leading-none text-[#171717] tabular-nums sm:mt-3 sm:text-[28px] dark:text-[#ededed]">
               {attStats.pct}%
             </div>
-            <div className="mt-2 text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
+            <div className="mt-2 text-[11px] text-[#6b6b70] tabular-nums sm:text-xs dark:text-[#85858b]">
               Пропущено {attStats.missedHours} ч. из {attStats.total * 2}
             </div>
           </Card>
@@ -179,11 +179,11 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('grades')}
-          className="text-left cursor-pointer"
+          className="min-w-0 text-left cursor-pointer"
         >
-          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+          <Card className="h-full p-3.5 transition-colors hover:border-[#171717]/18 sm:p-5 dark:hover:border-[#ededed]/18">
             <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Стипендия</div>
-            <div className={`mt-3 text-lg font-medium leading-snug ${gradeStats.scholarship.colorClass}`}>
+            <div className={`mt-2.5 text-base font-medium leading-snug sm:mt-3 sm:text-lg ${gradeStats.scholarship.colorClass}`}>
               {gradeStats.scholarship.tier === 'increased'
                 ? 'Повышенная'
                 : gradeStats.scholarship.tier === 'standard'
@@ -194,7 +194,7 @@ export function DashboardPage() {
                       ? 'Нет данных'
                       : 'Под угрозой'}
             </div>
-            <div className="mt-2 text-xs text-[#6b6b70] dark:text-[#85858b]">
+            <div className="mt-2 text-[11px] text-[#6b6b70] sm:text-xs dark:text-[#85858b]">
               Открыть калькулятор
             </div>
           </Card>
@@ -203,14 +203,14 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => navigate('queue')}
-          className="text-left cursor-pointer"
+          className="min-w-0 text-left cursor-pointer"
         >
-          <Card className="h-full p-5 transition-colors hover:border-[#171717]/18 dark:hover:border-[#ededed]/18">
+          <Card className="h-full p-3.5 transition-colors hover:border-[#171717]/18 sm:p-5 dark:hover:border-[#ededed]/18">
             <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">Очередь на лабы</div>
-            <div className="mt-3 font-mono text-[28px] font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
+            <div className="mt-2.5 font-mono text-[22px] font-medium leading-none text-[#171717] tabular-nums sm:mt-3 sm:text-[28px] dark:text-[#ededed]">
               {totalWaitingInQueues}
             </div>
-            <div className="mt-2 text-xs text-[#6b6b70] tabular-nums dark:text-[#85858b]">
+            <div className="mt-2 text-[11px] text-[#6b6b70] tabular-nums sm:text-xs dark:text-[#85858b]">
               {data.labTopics.length} активных защит
             </div>
           </Card>
@@ -219,7 +219,7 @@ export function DashboardPage() {
 
       {/* Main asymmetric layout: Schedule timeline (2/3) + Homework & Poll list (1/3) */}
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="p-5 lg:col-span-2 lg:p-6">
+        <Card className="min-w-0 p-4 sm:p-5 lg:col-span-2 lg:p-6">
           <div className="mb-5 flex items-baseline justify-between gap-3">
             <div>
               <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
@@ -273,11 +273,11 @@ export function DashboardPage() {
                 return (
                   <div
                     key={lesson.id}
-                    className={`flex items-center gap-4 py-3.5 transition-colors first:pt-0 last:pb-0 ${
-                      isCurrent ? 'rounded-lg bg-[#2563eb]/[0.05] px-3 -mx-3 dark:bg-[#60a5fa]/[0.08]' : ''
+                    className={`flex items-start gap-3 py-3.5 transition-colors first:pt-0 last:pb-0 sm:items-center sm:gap-4 ${
+                      isCurrent ? 'rounded-lg bg-[#2563eb]/[0.05] px-2.5 -mx-2.5 sm:px-3 sm:-mx-3 dark:bg-[#60a5fa]/[0.08]' : ''
                     }`}
                   >
-                    <div className="w-16 shrink-0 font-mono tabular-nums">
+                    <div className="w-[52px] shrink-0 font-mono tabular-nums sm:w-16">
                       <div className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                         {slot?.start ?? '—'}
                       </div>
@@ -287,11 +287,11 @@ export function DashboardPage() {
                     </div>
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {isCurrent && (
                           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#2563eb] dark:bg-[#60a5fa]" />
                         )}
-                        <span className="truncate text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                        <span className="break-words text-sm font-medium text-[#171717] sm:truncate dark:text-[#ededed]">
                           {sub?.name ?? 'Предмет'}
                         </span>
                         <Badge className={typeMeta.className}>{typeMeta.short}</Badge>
@@ -317,8 +317,8 @@ export function DashboardPage() {
           )}
         </Card>
 
-        <div className="space-y-4">
-          <Card className="p-5">
+        <div className="min-w-0 space-y-4">
+          <Card className="p-4 sm:p-5">
             <div className="mb-4 flex items-baseline justify-between">
               <h2 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                 Ближайшее ДЗ
@@ -394,7 +394,7 @@ export function DashboardPage() {
           </Card>
 
           {activePoll && (
-            <Card className="p-5">
+            <Card className="p-4 sm:p-5">
               <div className="mb-3 flex items-baseline justify-between">
                 <h2 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
                   Активный опрос
@@ -436,8 +436,8 @@ export function DashboardPage() {
                           style={{ width: `${pct}%` }}
                         />
                         <div className="relative flex items-center justify-between gap-2">
-                          <span className="truncate">{opt.text}</span>
-                          <span className="font-mono tabular-nums text-[#6b6b70] dark:text-[#85858b]">
+                          <span className="min-w-0 break-words">{opt.text}</span>
+                          <span className="shrink-0 font-mono tabular-nums text-[#6b6b70] dark:text-[#85858b]">
                             {pct}%
                           </span>
                         </div>

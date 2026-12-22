@@ -94,7 +94,7 @@ export function AuthScreen() {
 
   return (
     <div className="min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
-      <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 py-6 lg:flex-row lg:items-center lg:gap-16 lg:px-8">
+      <div className="mx-auto flex min-h-screen max-w-5xl flex-col px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:gap-12 lg:px-8 xl:gap-16">
         {/* Mobile header */}
         <div className="mx-auto mb-8 flex w-full max-w-[420px] items-center justify-between lg:hidden">
           <div className="flex items-center gap-2.5">
@@ -132,7 +132,7 @@ export function AuthScreen() {
             </div>
           </div>
 
-          <h1 className="mt-10 max-w-md text-[36px] font-medium leading-[1.12] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+          <h1 className="mt-10 max-w-md text-[32px] font-medium leading-[1.12] tracking-[-0.02em] text-[#171717] xl:text-[36px] dark:text-[#ededed]">
             Журнал, расписание и материалы группы
           </h1>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
@@ -158,7 +158,7 @@ export function AuthScreen() {
 
         {/* Right column: auth card */}
         <div className="mx-auto w-full max-w-[420px] lg:mx-0 lg:w-[392px] lg:max-w-none lg:shrink-0">
-          <div className="surface-card rounded-2xl p-6">
+          <div className="surface-card rounded-2xl p-4 sm:p-6">
             <div className="mb-5 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
@@ -370,7 +370,7 @@ export function AuthScreen() {
               </button>
 
               {pendingEmail && (
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() => {

@@ -89,8 +89,8 @@ export function MaterialsPage() {
       />
 
       {/* Search + filters */}
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="relative md:col-span-1">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="relative sm:col-span-2 lg:col-span-1">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#737373]" />
           <input
             type="search"
@@ -166,11 +166,11 @@ export function MaterialsPage() {
                     </span>
                   </div>
 
-                  <h3 className="mt-1.5 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                  <h3 className="mt-1.5 break-words text-sm font-medium text-[#171717] dark:text-[#ededed]">
                     {mat.title}
                   </h3>
                   {mat.description && (
-                    <p className="mt-1 text-xs leading-relaxed text-[#6b6b70] dark:text-[#737373]">
+                    <p className="mt-1 break-words text-xs leading-relaxed text-[#6b6b70] dark:text-[#737373]">
                       {mat.description}
                     </p>
                   )}
@@ -180,7 +180,7 @@ export function MaterialsPage() {
                   <div className="min-w-0 truncate text-[11px] text-[#737373]">
                     {mat.addedBy} · {formatDateShort(mat.addedAt)}
                   </div>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     {safeUrl && (
                       <a
                         href={safeUrl}
@@ -230,7 +230,7 @@ export function MaterialsPage() {
               className={inputClass}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Предмет
@@ -264,8 +264,8 @@ export function MaterialsPage() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Ссылка (Диск, GitHub, сайт)
               </label>

@@ -258,9 +258,9 @@ export function SchedulePage() {
       ))}
 
       {/* Unified toolbar: parity · subgroup · view */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
             {[
               { id: 'auto' as const, label: `Авто (${currentParity === 'odd' ? 'Числ.' : 'Знам.'})` },
               { id: 'odd' as const, label: 'Числитель' },
@@ -270,7 +270,7 @@ export function SchedulePage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setParityFilter(tab.id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3 ${
                   parityFilter === tab.id
                     ? 'bg-[#2563eb] text-white'
                     : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
@@ -281,7 +281,7 @@ export function SchedulePage() {
             ))}
           </div>
 
-          <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+          <div className="inline-flex shrink-0 rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
             {[
               { id: 'all' as const, label: 'Все' },
               { id: '1' as const, label: '1 п/г' },
@@ -291,7 +291,7 @@ export function SchedulePage() {
                 key={opt.id}
                 type="button"
                 onClick={() => setSubgroupFilter(opt.id)}
-                className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                   subgroupFilter === opt.id
                     ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
                     : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
@@ -303,11 +303,11 @@ export function SchedulePage() {
           </div>
         </div>
 
-        <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+        <div className="inline-flex shrink-0 rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
           <button
             type="button"
             onClick={() => setViewMode('day')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3 ${
               viewMode === 'day'
                 ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
                 : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
@@ -319,7 +319,7 @@ export function SchedulePage() {
           <button
             type="button"
             onClick={() => setViewMode('week')}
-            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3 ${
               viewMode === 'week'
                 ? 'bg-[#f4f4f5] text-[#171717] dark:bg-[#232325] dark:text-[#ededed]'
                 : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
@@ -334,7 +334,7 @@ export function SchedulePage() {
       {/* Main view */}
       {viewMode === 'day' ? (
         <>
-          <div className="grid grid-cols-6 gap-2">
+          <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
             {DAYS_OF_WEEK.map((d) => {
               const active = selectedDay === d.id;
               const isToday = getEffectiveDayOfWeek() === d.id;
@@ -344,7 +344,7 @@ export function SchedulePage() {
                   key={d.id}
                   type="button"
                   onClick={() => setSelectedDay(d.id)}
-                  className={`flex flex-col items-center rounded-xl border py-2.5 text-center transition-colors cursor-pointer ${
+                  className={`flex flex-col items-center rounded-xl border px-0.5 py-2 text-center transition-colors cursor-pointer sm:px-1 sm:py-2.5 ${
                     active
                       ? 'border-[#171717] bg-[#171717] text-white dark:border-[#ededed] dark:bg-[#ededed] dark:text-[#141415]'
                       : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#171717]/25 dark:border-[#ededed]/10 dark:bg-[#19191b] dark:text-[#ededed] dark:hover:border-[#ededed]/25'
@@ -352,7 +352,7 @@ export function SchedulePage() {
                 >
                   <span className="text-xs font-medium sm:text-sm">{d.short}</span>
                   <span
-                    className={`mt-0.5 text-[10px] tabular-nums ${
+                    className={`mt-0.5 whitespace-nowrap text-[10px] tabular-nums ${
                       active
                         ? 'text-white/75 dark:text-[#141415]/70'
                         : isToday
@@ -360,7 +360,10 @@ export function SchedulePage() {
                           : 'text-[#85858b]'
                     }`}
                   >
-                    {count} {pluralizeRu(count, 'пара', 'пары', 'пар')}
+                    <span className="sm:hidden">{count} п.</span>
+                    <span className="hidden sm:inline">
+                      {count} {pluralizeRu(count, 'пара', 'пары', 'пар')}
+                    </span>
                   </span>
                 </button>
               );
@@ -402,11 +405,11 @@ export function SchedulePage() {
                   return (
                     <div
                       key={lesson.id}
-                      className="flex flex-col gap-3 px-5 py-4 transition-colors hover:bg-[#fafafa] sm:flex-row sm:items-center sm:justify-between dark:hover:bg-[#1f1f22]"
+                      className="flex flex-col gap-3 px-3.5 py-3.5 transition-colors hover:bg-[#fafafa] sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-4 dark:hover:bg-[#1f1f22]"
                     >
-                      <div className="flex items-start gap-4 sm:items-center">
+                      <div className="flex min-w-0 items-start gap-3 sm:items-center sm:gap-4">
                         {/* Time rail */}
-                        <div className="w-[74px] shrink-0 font-mono tabular-nums">
+                        <div className="w-[58px] shrink-0 font-mono tabular-nums sm:w-[74px]">
                           <div className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
                             {lesson.pairNumber} пара
                           </div>
@@ -420,10 +423,10 @@ export function SchedulePage() {
                         <div className="hidden h-10 w-px bg-[#171717]/10 sm:block dark:bg-[#ededed]/10" />
 
                         {/* Lesson details */}
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                             <span className={`h-2 w-2 shrink-0 rounded-full ${colors.dot}`} />
-                            <h3 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed]">
+                            <h3 className="break-words text-[15px] font-medium text-[#171717] dark:text-[#ededed]">
                               {sub?.name ?? 'Предмет'}
                             </h3>
                             <Badge className={typeMeta.className}>{typeMeta.label}</Badge>
@@ -496,7 +499,7 @@ export function SchedulePage() {
         </>
       ) : (
         /* Clean week grid */
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {DAYS_OF_WEEK.map((d) => {
             const lessons = visibleLessons.filter((l) => l.dayOfWeek === d.id);
             const isToday = getEffectiveDayOfWeek() === d.id;
@@ -578,7 +581,7 @@ export function SchedulePage() {
               {data.bellSlots.map((slot) => (
                 <div
                   key={`wd-${slot.number}`}
-                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-2.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-3 py-2.5 sm:px-4 dark:border-[#ededed]/8 dark:bg-[#232325]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#2563eb]/10 font-mono text-xs font-medium text-[#1d4ed8] dark:bg-[#60a5fa]/15 dark:text-[#93c5fd]">
@@ -609,7 +612,7 @@ export function SchedulePage() {
               {SATURDAY_BELL_SLOTS.map((slot) => (
                 <div
                   key={`sat-${slot.number}`}
-                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-4 py-2.5 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#f4f4f5] px-3 py-2.5 sm:px-4 dark:border-[#ededed]/8 dark:bg-[#232325]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#171717]/8 font-mono text-xs font-medium text-[#525252] dark:bg-[#ededed]/10 dark:text-[#a1a1a6]">
@@ -637,7 +640,7 @@ export function SchedulePage() {
         onClose={() => setLessonModalOpen(false)}
       >
         <form onSubmit={handleSaveLesson} className="space-y-3.5">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 День недели
@@ -693,7 +696,7 @@ export function SchedulePage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Тип
@@ -739,7 +742,7 @@ export function SchedulePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Корпус
@@ -792,7 +795,7 @@ export function SchedulePage() {
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {editingEntry ? (
               <button
                 type="button"

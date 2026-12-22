@@ -255,7 +255,7 @@ export function GradesPage() {
       />
 
       {/* Mode switcher */}
-      <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+      <div className="no-scrollbar flex max-w-full overflow-x-auto rounded-lg border border-[#171717]/10 bg-white p-0.5 sm:inline-flex dark:border-[#ededed]/10 dark:bg-[#19191b]">
         {[
           { id: 'journal' as const, label: 'Журнал группы', icon: Table2 },
           { id: 'mine' as const, label: canManage ? 'Оценки студента' : 'Мои оценки', icon: User },
@@ -268,7 +268,7 @@ export function GradesPage() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:text-sm ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer sm:px-3.5 sm:text-sm ${
                 active
                   ? 'bg-[#171717] text-white dark:bg-[#ededed] dark:text-[#141415]'
                   : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
@@ -285,7 +285,7 @@ export function GradesPage() {
       {tab === 'journal' && (
         <div className="space-y-4">
           {/* Single clean scrollable row of subjects */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setSelectedSubjectId('all')}
@@ -325,10 +325,10 @@ export function GradesPage() {
                 <table className="w-full border-separate border-spacing-0 text-left text-xs">
                   <thead>
                     <tr>
-                      <th className="sticky left-0 z-30 w-[42px] min-w-[42px] max-w-[42px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-3 text-center font-medium text-[#6b6b70] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
+                      <th className="sticky left-0 z-30 w-[30px] min-w-[30px] max-w-[30px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-1 py-3 text-center font-medium text-[#6b6b70] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] sm:px-2 dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
                         №
                       </th>
-                      <th className="sticky left-[42px] z-30 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-3 py-3 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
+                      <th className="sticky left-[30px] z-30 w-[128px] min-w-[128px] max-w-[128px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-3 font-medium text-[#171717] sm:left-[42px] sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px] sm:px-3 md:w-[240px] md:min-w-[240px] md:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
                         ФИО
                       </th>
                       {data.subjects.map((sub) => (
@@ -348,7 +348,7 @@ export function GradesPage() {
                           </div>
                         </th>
                       ))}
-                      <th className="sticky right-0 z-30 w-[76px] min-w-[76px] max-w-[76px] border-b-2 border-l-2 border-[#171717]/12 bg-[#e8f0fe] px-2 py-3 text-center font-medium text-[#1d4ed8] dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
+                      <th className="w-[72px] min-w-[72px] max-w-[72px] border-b-2 border-l-2 border-[#171717]/12 bg-[#e8f0fe] px-2 py-3 text-center font-medium text-[#1d4ed8] md:sticky md:right-0 md:z-30 md:w-[76px] md:min-w-[76px] md:max-w-[76px] dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
                         Ср. балл
                       </th>
                     </tr>
@@ -367,13 +367,13 @@ export function GradesPage() {
                       return (
                         <tr key={stu.id}>
                           <td
-                            className={`sticky left-0 z-20 w-[42px] min-w-[42px] max-w-[42px] border-r border-b border-[#171717]/10 px-2 py-2.5 text-center font-mono text-[11px] tabular-nums text-[#85858b] dark:border-[#ededed]/8 ${cellBg}`}
+                            className={`sticky left-0 z-20 w-[30px] min-w-[30px] max-w-[30px] border-r border-b border-[#171717]/10 px-1 py-2.5 text-center font-mono text-[11px] tabular-nums text-[#85858b] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] sm:px-2 dark:border-[#ededed]/8 ${cellBg}`}
                           >
                             {rowIdx + 1}.
                           </td>
                           <td
                             title={stu.fullName}
-                            className={`sticky left-[42px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b border-[#171717]/12 px-3 py-2.5 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
+                            className={`sticky left-[30px] z-20 w-[128px] min-w-[128px] max-w-[128px] border-r-2 border-b border-[#171717]/12 px-2 py-2.5 font-medium text-[#171717] sm:left-[42px] sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px] sm:px-3 md:w-[240px] md:min-w-[240px] md:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
                           >
                             <div className="flex items-center gap-1.5 overflow-hidden">
                               <span className="truncate">{stu.fullName}</span>
@@ -432,7 +432,7 @@ export function GradesPage() {
                               </td>
                             );
                           })}
-                          <td className="sticky right-0 z-20 w-[76px] min-w-[76px] max-w-[76px] border-b border-l-2 border-[#171717]/12 bg-[#f0f5ff] px-2 py-2.5 text-center font-mono text-xs font-medium tabular-nums dark:border-[#ededed]/14 dark:bg-[#192334]">
+                          <td className="w-[72px] min-w-[72px] max-w-[72px] border-b border-l-2 border-[#171717]/12 bg-[#f0f5ff] px-2 py-2.5 text-center font-mono text-xs font-medium tabular-nums md:sticky md:right-0 md:z-20 md:w-[76px] md:min-w-[76px] md:max-w-[76px] dark:border-[#ededed]/14 dark:bg-[#192334]">
                             <span className={avgTextClass(overallAvg)}>
                               {overallAvg !== null ? overallAvg.toFixed(2) : '—'}
                             </span>
@@ -451,7 +451,7 @@ export function GradesPage() {
             /* ===== PAPER-JOURNAL GRID FOR ONE SUBJECT (Students × Dates) ===== */
             <Card className="overflow-hidden">
               {activeSubject && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#171717]/8 px-5 py-3.5 dark:border-[#ededed]/8">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#171717]/8 px-3.5 py-3.5 sm:px-5 dark:border-[#ededed]/8">
                   <div className="flex items-center gap-3">
                     <span
                       className={`h-2.5 w-2.5 shrink-0 rounded-full ${
@@ -500,10 +500,10 @@ export function GradesPage() {
                     <table className="w-full border-separate border-spacing-0 text-left text-xs">
                       <thead>
                         <tr>
-                          <th className="sticky left-0 z-30 w-[42px] min-w-[42px] max-w-[42px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-2.5 text-center font-medium text-[#6b6b70] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
+                          <th className="sticky left-0 z-30 w-[30px] min-w-[30px] max-w-[30px] border-r border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-1 py-2.5 text-center font-medium text-[#6b6b70] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] sm:px-2 dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#85858b]">
                             №
                           </th>
-                          <th className="sticky left-[42px] z-30 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-3 py-2.5 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
+                          <th className="sticky left-[30px] z-30 w-[128px] min-w-[128px] max-w-[128px] border-r-2 border-b-2 border-[#171717]/12 bg-[#f4f4f5] px-2 py-2.5 font-medium text-[#171717] sm:left-[42px] sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px] sm:px-3 md:w-[240px] md:min-w-[240px] md:max-w-[240px] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#ededed]">
                             ФИО
                           </th>
                           {subjectJournal.dates.map((dt) => {
@@ -522,10 +522,10 @@ export function GradesPage() {
                               </th>
                             );
                           })}
-                          <th className="sticky right-[60px] z-30 w-[68px] min-w-[68px] max-w-[68px] border-r border-b-2 border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2.5 text-center font-medium text-[#525252] dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                          <th className="w-[68px] min-w-[68px] max-w-[68px] border-r border-b-2 border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2.5 text-center font-medium text-[#525252] md:sticky md:right-[60px] md:z-30 dark:border-[#ededed]/14 dark:bg-[#232325] dark:text-[#a1a1a6]">
                             Ср. балл
                           </th>
-                          <th className="sticky right-0 z-30 w-[60px] min-w-[60px] max-w-[60px] border-b-2 border-[#171717]/12 bg-[#e8f0fe] px-1.5 py-2.5 text-center font-medium text-[#1d4ed8] dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
+                          <th className="w-[60px] min-w-[60px] max-w-[60px] border-b-2 border-[#171717]/12 bg-[#e8f0fe] px-1.5 py-2.5 text-center font-medium text-[#1d4ed8] md:sticky md:right-0 md:z-30 dark:border-[#ededed]/14 dark:bg-[#17253d] dark:text-[#93c5fd]">
                             Итог
                           </th>
                         </tr>
@@ -544,13 +544,13 @@ export function GradesPage() {
                           return (
                             <tr key={stu.id}>
                               <td
-                                className={`sticky left-0 z-20 w-[42px] min-w-[42px] max-w-[42px] border-r border-b border-[#171717]/10 px-2 py-2 text-center font-mono text-[11px] tabular-nums text-[#85858b] dark:border-[#ededed]/8 ${cellBg}`}
+                                className={`sticky left-0 z-20 w-[30px] min-w-[30px] max-w-[30px] border-r border-b border-[#171717]/10 px-1 py-2 text-center font-mono text-[11px] tabular-nums text-[#85858b] sm:w-[42px] sm:min-w-[42px] sm:max-w-[42px] sm:px-2 dark:border-[#ededed]/8 ${cellBg}`}
                               >
                                 {rowIdx + 1}.
                               </td>
                               <td
                                 title={stu.fullName}
-                                className={`sticky left-[42px] z-20 w-[200px] min-w-[200px] max-w-[200px] border-r-2 border-b border-[#171717]/12 px-3 py-2 font-medium text-[#171717] sm:w-[240px] sm:min-w-[240px] sm:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
+                                className={`sticky left-[30px] z-20 w-[128px] min-w-[128px] max-w-[128px] border-r-2 border-b border-[#171717]/12 px-2 py-2 font-medium text-[#171717] sm:left-[42px] sm:w-[200px] sm:min-w-[200px] sm:max-w-[200px] sm:px-3 md:w-[240px] md:min-w-[240px] md:max-w-[240px] dark:border-[#ededed]/14 dark:text-[#ededed] ${cellBg}`}
                               >
                                 <div className="flex items-center gap-1.5 overflow-hidden">
                                   <span className="truncate">{stu.fullName}</span>
@@ -606,14 +606,14 @@ export function GradesPage() {
                                 );
                               })}
 
-                              <td className="sticky right-[60px] z-20 w-[68px] min-w-[68px] max-w-[68px] border-r border-b border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono text-xs font-medium tabular-nums dark:border-[#ededed]/14 dark:bg-[#232325]">
+                              <td className="w-[68px] min-w-[68px] max-w-[68px] border-r border-b border-l-2 border-[#171717]/12 bg-[#f4f4f5] px-1.5 py-2 text-center font-mono text-xs font-medium tabular-nums md:sticky md:right-[60px] md:z-20 dark:border-[#ededed]/14 dark:bg-[#232325]">
                                 <span className={avgTextClass(row?.avg ?? null)}>
                                   {row?.avg !== null && row?.avg !== undefined
                                     ? row.avg.toFixed(2)
                                     : '—'}
                                 </span>
                               </td>
-                              <td className="sticky right-0 z-20 w-[60px] min-w-[60px] max-w-[60px] border-b border-[#171717]/12 bg-[#f0f5ff] p-1 text-center dark:border-[#ededed]/14 dark:bg-[#192334]">
+                              <td className="w-[60px] min-w-[60px] max-w-[60px] border-b border-[#171717]/12 bg-[#f0f5ff] p-1 text-center md:sticky md:right-0 md:z-20 dark:border-[#ededed]/14 dark:bg-[#192334]">
                                 {latestFinal ? (
                                   <button
                                     type="button"
@@ -673,7 +673,7 @@ export function GradesPage() {
               <select
                 value={activeGradebookStudentId}
                 onChange={(e) => setViewedStudentId(e.target.value)}
-                className={`${inputClass} max-w-xs`}
+                className={`${inputClass} w-full sm:max-w-xs`}
               >
                 {data.students.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -717,9 +717,9 @@ export function GradesPage() {
                 return (
                   <div
                     key={sub.id}
-                    className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-3.5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                   >
-                    <div className="min-w-52">
+                    <div className="min-w-0 sm:w-56 sm:shrink-0">
                       <div className="flex items-center gap-2">
                         <span className={`h-2 w-2 shrink-0 rounded-full ${pal.dot}`} />
                         <span className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
@@ -804,7 +804,7 @@ export function GradesPage() {
       {/* ===== TAB 3: CALCULATOR ===== */}
       {tab === 'calculator' && (
         <div className="grid gap-5 lg:grid-cols-3">
-          <Card className="p-5 lg:col-span-2">
+          <Card className="p-4 sm:p-5 lg:col-span-2">
             <div className="mb-4 grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
@@ -927,7 +927,7 @@ export function GradesPage() {
                       {v} ×
                     </button>
                   ))}
-                  <span className="ml-auto font-mono text-sm font-medium">
+                  <span className="w-full font-mono text-sm font-medium sm:ml-auto sm:w-auto">
                     Новый балл:{' '}
                     <span className={avgTextClass(calcData.simAvg)}>
                       {calcData.simAvg !== null ? calcData.simAvg.toFixed(2) : '—'}
@@ -942,7 +942,7 @@ export function GradesPage() {
                 <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                   Цель: итоговая «5» (≥ 4.50)
                 </div>
-                <div className="mt-1.5 font-mono text-xl font-medium tabular-nums text-[#16a34a] dark:text-[#4cc38a]">
+                <div className="mt-1.5 font-mono text-lg font-medium tabular-nums text-[#16a34a] sm:text-xl dark:text-[#4cc38a]">
                   {calcData.fivesFor5 === 0
                     ? 'Уже достигнуто'
                     : typeof calcData.fivesFor5 === 'number'
@@ -959,7 +959,7 @@ export function GradesPage() {
                 <div className="text-xs text-[#6b6b70] dark:text-[#85858b]">
                   Цель: итоговая «4» (≥ 3.50)
                 </div>
-                <div className="mt-1.5 font-mono text-xl font-medium tabular-nums text-[#2563eb] dark:text-[#60a5fa]">
+                <div className="mt-1.5 font-mono text-lg font-medium tabular-nums text-[#2563eb] sm:text-xl dark:text-[#60a5fa]">
                   {calcData.foursFor4 === 0
                     ? 'Уже достигнуто'
                     : `${calcData.foursFor4} «4» или ${calcData.fivesFor4} «5»`}
@@ -1056,7 +1056,7 @@ export function GradesPage() {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
                 Тип / подпись
@@ -1097,7 +1097,7 @@ export function GradesPage() {
               </button>
             ))}
           </div>
-          <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {editingGrade ? (
               <button
                 type="button"

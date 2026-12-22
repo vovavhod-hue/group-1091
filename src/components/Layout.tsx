@@ -135,7 +135,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-[#171717]/8 bg-[#f4f4f5]/70 lg:flex dark:border-[#ededed]/8 dark:bg-[#0f0f10]">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-[#171717]/8 bg-[#f4f4f5]/70 lg:flex xl:w-60 dark:border-[#ededed]/8 dark:bg-[#0f0f10]">
         {/* Brand */}
         <div className="flex items-center justify-between px-4 py-4">
           <button
@@ -228,20 +228,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Main area */}
-      <div className="flex min-h-screen flex-col lg:pl-60">
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-56 xl:pl-60">
         {/* Mobile header */}
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-[#171717]/8 bg-[#fafafa]/95 px-4 backdrop-blur-sm lg:hidden dark:border-[#ededed]/8 dark:bg-[#141415]/95">
+        <header className="pt-safe sticky top-0 z-20 flex min-h-14 items-center justify-between gap-2 border-b border-[#171717]/8 bg-[#fafafa]/95 px-3.5 backdrop-blur-sm sm:px-6 lg:hidden dark:border-[#ededed]/8 dark:bg-[#141415]/95">
           <button
             type="button"
             onClick={() => handleNav('dashboard')}
-            className="flex items-center gap-2.5 text-left"
+            className="flex min-w-0 items-center gap-2.5 text-left"
           >
             <BrandMark className="h-7 w-7" />
-            <div>
-              <div className="font-mono text-xs font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
+            <div className="min-w-0">
+              <div className="truncate font-mono text-xs font-medium leading-none text-[#171717] tabular-nums dark:text-[#ededed]">
                 {data.groupId}
               </div>
-              <div className="mt-1 text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+              <div className="mt-1 truncate text-[11px] text-[#6b6b70] dark:text-[#85858b]">
                 {parityShort} неделя
               </div>
             </div>
@@ -294,7 +294,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Page content */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>
@@ -349,7 +349,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           onClick={() => setMoreOpen(false)}
         >
           <div
-            className="pb-safe animate-fade-in w-full rounded-t-2xl border-t border-[#171717]/10 bg-white p-5 dark:border-[#ededed]/10 dark:bg-[#19191b]"
+            className="pb-safe animate-fade-in max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl border-t border-[#171717]/10 bg-white p-4 sm:p-5 dark:border-[#ededed]/10 dark:bg-[#19191b]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
@@ -357,12 +357,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => setMoreOpen(false)}
+                aria-label="Закрыть меню"
                 className="rounded-lg p-1.5 text-[#6b6b70] hover:bg-[#f4f4f5] dark:text-[#85858b] dark:hover:bg-[#232325]"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
               {mobileExtra.map((item) => {
                 const active = route === item.id;
                 return (
@@ -398,7 +399,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                     setMoreOpen(false);
                     void logout();
                   }}
-                  className="rounded-lg p-2 text-[#dc2626] hover:bg-[#dc2626]/10 dark:text-[#f87171]"
+                  className="shrink-0 rounded-lg p-2 text-[#dc2626] hover:bg-[#dc2626]/10 dark:text-[#f87171]"
                   aria-label="Выйти"
                 >
                   <LogOut className="h-4 w-4" strokeWidth={1.5} />
@@ -410,11 +411,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Toasts */}
-      <div className="pointer-events-none fixed right-4 bottom-20 z-50 flex flex-col gap-2 sm:right-6 lg:bottom-6">
+      <div className="pointer-events-none fixed right-3.5 left-3.5 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col gap-2 sm:right-6 sm:left-auto lg:bottom-6">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="animate-fade-in pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-lg border border-[#171717]/12 bg-white px-3.5 py-2.5 text-sm text-[#171717] shadow-lg dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed] dark:shadow-none"
+            className="animate-fade-in pointer-events-auto flex w-full max-w-sm items-center gap-2.5 self-end rounded-lg border border-[#171717]/12 bg-white px-3.5 py-2.5 text-sm text-[#171717] shadow-lg sm:w-auto dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed] dark:shadow-none"
           >
             {t.type === 'success' && (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#16a34a] dark:text-[#4cc38a]" strokeWidth={1.5} />
@@ -425,7 +426,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             {t.type === 'info' && (
               <Info className="h-4 w-4 shrink-0 text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
             )}
-            <span className="flex-1">{t.text}</span>
+            <span className="min-w-0 flex-1 break-words">{t.text}</span>
             <button
               type="button"
               onClick={() => dismissToast(t.id)}

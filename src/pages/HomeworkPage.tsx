@@ -136,7 +136,7 @@ export function HomeworkPage() {
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
+        <div className="no-scrollbar inline-flex max-w-full self-start overflow-x-auto rounded-xl border border-[#171717]/10 bg-white p-1 dark:border-[#ededed]/8 dark:bg-[#19191b]">
           {[
             { id: 'all' as const, label: 'Все' },
             { id: 'pending' as const, label: 'Осталось' },
@@ -146,7 +146,7 @@ export function HomeworkPage() {
               key={t.id}
               type="button"
               onClick={() => setStatusFilter(t.id)}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                 statusFilter === t.id
                   ? 'bg-[#2563eb] text-white'
                   : 'text-[#525252] dark:text-[#737373]'
@@ -190,9 +190,9 @@ export function HomeworkPage() {
             return (
               <Card
                 key={hw.id}
-                className={`p-4 transition ${done ? 'opacity-75' : ''}`}
+                className={`p-3.5 transition sm:p-4 ${done ? 'opacity-75' : ''}`}
               >
-                <div className="flex items-start gap-3.5">
+                <div className="flex items-start gap-3 sm:gap-3.5">
                   <button
                     type="button"
                     onClick={() => toggleHomeworkDone(hw.id)}
@@ -233,7 +233,7 @@ export function HomeworkPage() {
                     </div>
 
                     <h3
-                      className={`mt-2 text-base font-medium ${
+                      className={`mt-2 break-words text-base font-medium ${
                         done
                           ? 'text-[#737373] line-through dark:text-[#6b6b70]'
                           : 'text-[#171717] dark:text-[#ededed]'
@@ -242,7 +242,7 @@ export function HomeworkPage() {
                       {hw.title}
                     </h3>
                     {hw.description && (
-                      <p className="mt-1 text-sm leading-relaxed text-[#525252] dark:text-[#737373]">
+                      <p className="mt-1 break-words text-sm leading-relaxed text-[#525252] dark:text-[#737373]">
                         {hw.description}
                       </p>
                     )}
@@ -330,7 +330,7 @@ export function HomeworkPage() {
               className={inputClass}
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Срок сдачи
@@ -358,7 +358,7 @@ export function HomeworkPage() {
               </select>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                 Ссылка (необязательно)

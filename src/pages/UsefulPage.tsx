@@ -112,7 +112,7 @@ export function UsefulPage() {
       />
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1 sm:gap-2">
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -120,7 +120,7 @@ export function UsefulPage() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-semibold transition cursor-pointer sm:gap-2 sm:px-3.5 ${
                 active
                   ? 'border-[#2563eb] bg-[#2563eb] text-white shadow-sm'
                   : 'border-[#171717]/10 bg-white text-[#525252] hover:border-[#2563eb]/35 dark:border-[#ededed]/8 dark:bg-[#19191b] dark:text-[#a1a1a6]'
@@ -139,11 +139,11 @@ export function UsefulPage() {
           {data.polls.map((poll) => {
             const totalVotes = poll.options.reduce((s, o) => s + o.voterIds.length, 0);
             return (
-              <Card key={poll.id} className="p-5">
+              <Card key={poll.id} className="min-w-0 p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="break-words text-base font-medium text-[#171717] dark:text-[#ededed]">
                         {poll.question}
                       </h3>
                       {poll.closed && (
@@ -153,7 +153,7 @@ export function UsefulPage() {
                       )}
                     </div>
                     {poll.description && (
-                      <p className="mt-1 text-xs text-[#6b6b70] dark:text-[#737373]">
+                      <p className="mt-1 break-words text-xs text-[#6b6b70] dark:text-[#737373]">
                         {poll.description}
                       </p>
                     )}
@@ -161,7 +161,7 @@ export function UsefulPage() {
                   {(canManage ||
                     poll.createdById === currentUser?.id ||
                     poll.createdBy === currentUser?.name) && (
-                    <div className="flex items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
                         onClick={() => togglePollClosed(poll.id)}
@@ -209,8 +209,8 @@ export function UsefulPage() {
                           style={{ width: `${pct}%` }}
                         />
                         <div className="relative flex items-center justify-between gap-2">
-                          <span>{opt.text}</span>
-                          <span className="font-mono text-xs font-medium tabular-nums text-[#525252] dark:text-[#a1a1a6]">
+                          <span className="min-w-0 break-words">{opt.text}</span>
+                          <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-[#525252] dark:text-[#a1a1a6]">
                             {opt.voterIds.length} ({pct}%)
                           </span>
                         </div>
@@ -235,7 +235,7 @@ export function UsefulPage() {
           {data.announcements.map((ann) => (
             <Card key={ann.id} className="p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
+                <div className="flex min-w-0 items-start gap-3">
                   <div
                     className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
                       ann.kind === 'replacement'
@@ -251,9 +251,9 @@ export function UsefulPage() {
                       <Megaphone className="h-4 w-4" />
                     )}
                   </div>
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-medium text-[#171717] dark:text-[#ededed]">
+                      <h3 className="break-words text-sm font-medium text-[#171717] dark:text-[#ededed]">
                         {ann.title}
                       </h3>
                       <Badge
@@ -272,7 +272,7 @@ export function UsefulPage() {
                             : 'Объявление'}
                       </Badge>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
+                    <p className="mt-1 break-words text-sm leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
                       {ann.body}
                     </p>
                     <p className="mt-2 text-[11px] text-[#737373]">
@@ -349,8 +349,8 @@ export function UsefulPage() {
 
       {/* BELLS */}
       {tab === 'bells' && (
-        <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
-          <Card className="p-5">
+        <div className="grid max-w-5xl gap-5 lg:grid-cols-2">
+          <Card className="p-4 sm:p-5">
             <h3 className="mb-3 text-sm font-medium text-[#171717] dark:text-[#ededed]">
               Понедельник – Пятница (3 курс, на базе 9 кл.)
             </h3>
@@ -358,7 +358,7 @@ export function UsefulPage() {
               {data.bellSlots.map((slot) => (
                 <div
                   key={`wd-${slot.number}`}
-                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-3 py-3 sm:px-4 dark:border-[#ededed]/8 dark:bg-[#232325]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2563eb] font-mono text-sm font-medium text-white">
@@ -385,7 +385,7 @@ export function UsefulPage() {
             </div>
           </Card>
 
-          <Card className="p-5">
+          <Card className="p-4 sm:p-5">
             <h3 className="mb-3 text-sm font-medium text-[#171717] dark:text-[#ededed]">
               Суббота
             </h3>
@@ -393,7 +393,7 @@ export function UsefulPage() {
               {SATURDAY_BELL_SLOTS.map((slot) => (
                 <div
                   key={`sat-${slot.number}`}
-                  className="flex items-center justify-between rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#232325]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#f4f4f5]/60 px-3 py-3 sm:px-4 dark:border-[#ededed]/8 dark:bg-[#232325]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#171717] font-mono text-sm font-medium text-white dark:bg-[#ededed] dark:text-[#141415]">
@@ -420,7 +420,7 @@ export function UsefulPage() {
 
       {/* BUILDINGS */}
       {tab === 'buildings' && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {data.buildings.map((b) => (
             <Card key={b.id} className="p-5">
               <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-[#2563eb]/8 text-[#2563eb] dark:bg-[#60a5fa]/12 dark:text-[#60a5fa]">

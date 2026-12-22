@@ -54,16 +54,16 @@ export function SectionHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 className="text-2xl font-medium tracking-[-0.015em] text-[#171717] sm:text-[28px] sm:leading-tight dark:text-[#ededed]">
+    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="break-words text-[22px] font-medium leading-tight tracking-[-0.015em] text-[#171717] sm:text-[28px] dark:text-[#ededed]">
           {title}
         </h1>
         {subtitle && (
           <p className="mt-1 text-sm text-[#6b6b70] dark:text-[#85858b]">{subtitle}</p>
         )}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
     </div>
   );
 }
@@ -98,11 +98,11 @@ export function Modal({
       onClick={onClose}
     >
       <div
-        className={`animate-fade-in max-h-[90vh] w-full ${maxWidth} overflow-y-auto rounded-t-2xl border border-[#171717]/10 bg-white p-6 shadow-xl sm:rounded-2xl dark:border-[#ededed]/10 dark:bg-[#19191b] dark:shadow-none`}
+        className={`animate-fade-in pb-safe max-h-[90dvh] w-full ${maxWidth} overflow-y-auto overscroll-contain rounded-t-2xl border border-[#171717]/10 bg-white p-4 shadow-xl sm:rounded-2xl sm:p-6 sm:pb-6 dark:border-[#ededed]/10 dark:bg-[#19191b] dark:shadow-none`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">{title}</h2>
+          <h2 className="min-w-0 break-words text-base font-medium text-[#171717] dark:text-[#ededed]">{title}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -143,7 +143,7 @@ export function EmptyState({
 }
 
 export const inputClass =
-  'w-full rounded-lg border border-[#171717]/12 bg-white px-3 py-2 text-sm text-[#171717] placeholder:text-[#737373] outline-none transition-colors focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed] dark:placeholder:text-[#85858b] dark:focus:border-[#60a5fa] dark:focus:ring-[#60a5fa]/20';
+  'w-full rounded-lg border border-[#171717]/12 bg-white px-3 py-2 text-[16px] sm:text-sm text-[#171717] placeholder:text-[#737373] outline-none transition-colors focus:border-[#2563eb] focus:ring-2 focus:ring-[#2563eb]/15 dark:border-[#ededed]/12 dark:bg-[#141415] dark:text-[#ededed] dark:placeholder:text-[#85858b] dark:focus:border-[#60a5fa] dark:focus:ring-[#60a5fa]/20';
 
 export const btnPrimary =
   'inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#171717] px-4 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#2c2c2e] active:scale-[0.98] disabled:opacity-50 cursor-pointer dark:bg-[#ededed] dark:text-[#141415] dark:hover:bg-white';

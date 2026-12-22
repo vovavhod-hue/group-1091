@@ -106,7 +106,7 @@ export function QueuePage() {
           }
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data.labTopics.map((topic) => {
           const sub = subjectMap[topic.subjectId];
           const colors = SUBJECT_COLORS[sub?.color ?? 'indigo'] ?? SUBJECT_COLORS.indigo;
@@ -154,7 +154,7 @@ export function QueuePage() {
       {activeTopic && (
         <div className="grid gap-5 lg:grid-cols-3">
           {/* Active queue list */}
-          <Card className="p-5 lg:col-span-2">
+          <Card className="min-w-0 p-4 sm:p-5 lg:col-span-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
@@ -239,18 +239,18 @@ export function QueuePage() {
                   return (
                     <div
                       key={entry.id}
-                      className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${
+                      className={`flex items-center justify-between gap-2.5 rounded-xl border px-3 py-3 sm:gap-3 sm:px-4 ${
                         isMine
                           ? 'border-[#2563eb]/35 bg-[#2563eb]/6 dark:border-[#60a5fa]/35 dark:bg-[#60a5fa]/8'
                           : 'border-[#171717]/8 bg-[#fafafa] dark:border-[#ededed]/8 dark:bg-[#141415]'
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white font-mono text-sm font-medium text-[#2563eb] shadow-sm dark:bg-[#19191b] dark:text-[#60a5fa]">
+                      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white font-mono text-sm font-medium text-[#2563eb] shadow-sm dark:bg-[#19191b] dark:text-[#60a5fa]">
                           {idx + 1}
                         </span>
-                        <div>
-                          <div className="text-sm font-semibold text-[#171717] dark:text-[#ededed]">
+                        <div className="min-w-0">
+                          <div className="break-words text-sm font-semibold text-[#171717] dark:text-[#ededed]">
                             {entry.studentName}
                             {isMine && (
                               <span className="ml-2 text-xs font-medium text-[#2563eb] dark:text-[#60a5fa]">
@@ -259,13 +259,13 @@ export function QueuePage() {
                             )}
                           </div>
                           {entry.comment && (
-                            <div className="text-xs text-[#6b6b70] dark:text-[#737373]">
+                            <div className="break-words text-xs text-[#6b6b70] dark:text-[#737373]">
                               {entry.comment}
                             </div>
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2">
                         <span className="hidden text-xs text-[#737373] sm:inline">
                           {new Date(entry.joinedAt).toLocaleTimeString('ru-RU', {
                             hour: '2-digit',
@@ -310,7 +310,7 @@ export function QueuePage() {
           </Card>
 
           {/* Join queue card */}
-          <Card className="p-5">
+          <Card className="min-w-0 p-4 sm:p-5">
             <h3 className="text-base font-medium text-[#171717] dark:text-[#ededed]">Ваша запись</h3>
             {myActiveEntry ? (
               <div className="mt-3 space-y-3">
