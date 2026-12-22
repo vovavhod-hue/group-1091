@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Calculator,
   Plus,
+  RefreshCw,
   RotateCcw,
   Table2,
   TrendingUp,
@@ -53,9 +54,11 @@ function shortColTag(label: string): string {
 const LABEL_PRESETS = ['Пара', 'Лаб', 'Контрольная', 'Аттестация', 'Экзамен', 'Итог'];
 
 export function GradesPage() {
-  const { data, currentUser, canManage, addGrade, updateGrade, deleteGrade } = useApp();
+  const { data, currentUser, canManage, syncGradesFromSheets, addGrade, updateGrade, deleteGrade } =
+    useApp();
   const [tab, setTab] = useState<'journal' | 'mine' | 'calculator'>('journal');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
+  const [syncingSheets, setSyncingSheets] = useState(false);
 
   // Add/Edit grade modal
   const [gradeModalOpen, setGradeModalOpen] = useState(false);
@@ -237,19 +240,41 @@ export function GradesPage() {
         subtitle="Журнал по предметам и датам, личная зачётка и калькулятор стипендии"
         actions={
           canManage && (
-            <button
-              type="button"
-              onClick={() =>
-                openQuickAdd(
-                  data.students[0]?.id ?? '',
-                  selectedSubjectId !== 'all' ? selectedSubjectId : data.subjects[0]?.id ?? ''
-                )
-              }
-              className={btnPrimary}
-            >
-              <Plus className="h-4 w-4" strokeWidth={1.5} />
-              Выставить оценку
-            </button>
+            <>
+              {data.gradeSheetsConfigured && (
+                <button
+                  type="button"
+                  disabled={syncingSheets}
+                  onClick={() => {
+                    setSyncingSheets(true);
+                    void syncGradesFromSheets().finally(() => setSyncingSheets(false));
+                  }}
+                  className={btnSecondary}
+                  title="Подтянуть свежие оценки из Google Таблиц"
+                >
+                  <RefreshCw
+                    className={`h-4 w-4 text-[#6b6b70] dark:text-[#85858b] ${
+                      syncingSheets ? 'animate-spin' : ''
+                    }`}
+                    strokeWidth={1.5}
+                  />
+                  Синхронизировать
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openQuickAdd(
+                    data.students[0]?.id ?? '',
+                    selectedSubjectId !== 'all' ? selectedSubjectId : data.subjects[0]?.id ?? ''
+                  )
+                }
+                className={btnPrimary}
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                Выставить оценку
+              </button>
+            </>
           )
         }
       />

@@ -167,6 +167,7 @@ interface AppContextValue {
   addAnnouncement: (ann: Omit<Announcement, 'id' | 'createdAt' | 'authorName'>) => Promise<void>;
   deleteAnnouncement: (id: string) => Promise<void>;
   // Grades
+  syncGradesFromSheets: () => Promise<void>;
   addGrade: (grade: Omit<GradeEntry, 'id'>) => Promise<void>;
   updateGrade: (grade: GradeEntry) => Promise<void>;
   deleteGrade: (id: string) => Promise<void>;
@@ -1183,6 +1184,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [handleDbError, notify]
   );
 
+  const syncGradesFromSheets = useCallback(async () => {
+    if (!IS_YANDEX_BACKEND) {
+      notify('Синхронизация с Google Таблицами доступна на сервере Yandex Cloud', 'info');
+      return;
+    }
+    const res = await ycPost<{
+      ok: boolean;
+      upserted: number;
+      removedDuplicates: number;
+    }>('grades.syncSheets', {});
+    if (!res.ok) return handleDbError(res.error);
+    await loadFromYandex({ silent: true });
+    const added = res.data?.upserted ?? 0;
+    const cleaned = res.data?.removedDuplicates ?? 0;
+    if (added === 0 && cleaned === 0) {
+      notify('Все оценки уже актуальны', 'info');
+    } else {
+      notify(
+        `Синхронизировано: обновлено ${added}` + (cleaned > 0 ? `, очищено дублей ${cleaned}` : '')
+      );
+    }
+  }, [handleDbError, loadFromYandex, notify]);
+
   // =========================================================================
   // ATTENDANCE
   // =========================================================================
@@ -1701,7 +1725,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addSubject, updateSubject, deleteSubject,
     syncPolytechSchedule,
     addScheduleEntry, updateScheduleEntry, deleteScheduleEntry, setParityReferenceDate,
-    addAnnouncement, deleteAnnouncement, addGrade, updateGrade, deleteGrade,
+    addAnnouncement, deleteAnnouncement, syncGradesFromSheets, addGrade, updateGrade, deleteGrade,
     addAttendanceSession, cycleAttendanceStatus, deleteAttendanceSession,
     addHomework, deleteHomework, toggleHomeworkDone,
     addLabTopic, deleteLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,

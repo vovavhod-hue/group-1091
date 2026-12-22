@@ -16,6 +16,7 @@ const {
   sendVerificationCodeEmail,
 } = require('./mailer');
 const { isTelegramConfigured, escapeHtml, sendTelegramMessage } = require('./telegram');
+const { syncGroupGradesFromSheets } = require('./sheets');
 
 const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 секунд
@@ -144,6 +145,7 @@ const MUTATING_ACTIONS = new Set([
   'grade.add',
   'grade.update',
   'grade.delete',
+  'grades.syncSheets',
   'attendance.addSession',
   'attendance.setStatus',
   'attendance.deleteSession',
@@ -175,6 +177,7 @@ async function loadFullGroupState(user) {
     users,
     bellSlots,
     revItem,
+    gradeSheetsMeta,
     subjects,
     schedule,
     announcements,
@@ -194,6 +197,7 @@ async function loadFullGroupState(user) {
     listUsersByGroup(gId),
     getItem(`g#${gId}#meta`, 'bellSlots'),
     getItem(`g#${gId}#meta`, 'rev'),
+    getItem(`g#${gId}#meta`, 'gradeSheets'),
     listItemsByPk(`g#${gId}#subjects`),
     listItemsByPk(`g#${gId}#schedule`),
     listItemsByPk(`g#${gId}#announcements`),
@@ -273,6 +277,9 @@ async function loadFullGroupState(user) {
       },
       telegramConfigured: isTelegramConfigured(),
       polytechConfigured: isPolytechConfigured(),
+      gradeSheetsConfigured: Boolean(
+        gradeSheetsMeta && Array.isArray(gradeSheetsMeta.sources) && gradeSheetsMeta.sources.length > 0
+      ),
     },
   };
 }
@@ -1026,6 +1033,32 @@ async function handleRequest(event, context, meta) {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
       await deleteItem(`g#${gId}#grades`, String(body.id || ''));
       return respond(200, { ok: true });
+    }
+    if (action === 'grades.syncSheets') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const config = await getItem(`g#${gId}#meta`, 'gradeSheets');
+      if (!config || !Array.isArray(config.sources) || config.sources.length === 0) {
+        return respond(400, { error: 'Google Таблицы для синхронизации оценок не настроены.' });
+      }
+      const [groupUsers, gradeItems] = await Promise.all([
+        listUsersByGroup(gId),
+        listItemsByPk(`g#${gId}#grades`),
+      ]);
+      try {
+        const result = await syncGroupGradesFromSheets({
+          gId,
+          config,
+          users: groupUsers,
+          existingGrades: gradeItems.map((x) => x.data),
+          upsertItem,
+          deleteItem,
+        });
+        return respond(200, result);
+      } catch (syncErr) {
+        return respond(502, {
+          error: (syncErr && syncErr.message) || 'Не удалось синхронизировать оценки из Google Таблиц.',
+        });
+      }
     }
 
     // --- ATTENDANCE ---

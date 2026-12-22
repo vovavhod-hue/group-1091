@@ -216,6 +216,7 @@ export interface GroupDataStore {
   };
   telegramConfigured?: boolean;
   polytechConfigured?: boolean;
+  gradeSheetsConfigured?: boolean;
 }
 
 export interface ToastMessage {

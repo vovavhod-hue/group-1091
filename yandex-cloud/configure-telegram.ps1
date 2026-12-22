@@ -54,6 +54,7 @@ $funcFiles = @(
   (Join-Path $funcDir "db.js"),
   (Join-Path $funcDir "mailer.js"),
   (Join-Path $funcDir "telegram.js"),
+  (Join-Path $funcDir "sheets.js"),
   (Join-Path $funcDir "package.json")
 )
 Compress-Archive -Path $funcFiles -DestinationPath $zipPath -Force
