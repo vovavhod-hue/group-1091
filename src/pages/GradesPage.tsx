@@ -38,14 +38,18 @@ function isFinalGrade(g: GradeEntry): boolean {
 }
 
 function shortColTag(label: string): string {
-  const low = label.toLowerCase();
+  const trimmed = label.trim();
+  const low = trimmed.toLowerCase();
   if (low.includes('аттестац')) {
-    const m = label.match(/\(([^)]+)\)/);
+    const m = trimmed.match(/\(([^)]+)\)/);
     return m ? `Ат ${m[1]}` : 'Ат';
   }
-  if (low.includes('часть')) return label.replace(/часть\s*/i, 'Ч.');
-  if (low.includes('лаб')) return label.replace(/лабораторная\s*/i, 'Л');
-  if (low.includes('контрольн')) return 'К/р';
+  if (low.includes('часть')) return trimmed.replace(/часть\s*/i, 'Ч.');
+  if (low.startsWith('лаб') && low.includes('ввод')) return 'ЛАБ';
+  const lrMatch = low.match(/^(?:лр|лаб(?:ораторная)?)\s*№?\s*(\d+)/i);
+  if (lrMatch) return `ЛР ${lrMatch[1]}`;
+  if (low.includes('лаб')) return 'ЛАБ';
+  if (low.startsWith('кр') || low.includes('контрольн')) return 'КР';
   if (low.includes('экзамен')) return 'Экз';
   if (low.includes('итог') || low.includes('семестр')) return 'Итог';
   return '';
