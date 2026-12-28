@@ -48,6 +48,8 @@ export function UsefulPage() {
   const [pollQuestion, setPollQuestion] = useState('');
   const [pollDesc, setPollDesc] = useState('');
   const [pollOptions, setPollOptions] = useState(['', '', '']);
+  const [pollAllowMultiple, setPollAllowMultiple] = useState(false);
+  const [pollAnonymous, setPollAnonymous] = useState(false);
 
   // Announcement modal
   const [annModalOpen, setAnnModalOpen] = useState(false);
@@ -59,10 +61,15 @@ export function UsefulPage() {
     e.preventDefault();
     const clean = pollOptions.map((o) => o.trim()).filter(Boolean);
     if (clean.length < 2) return;
-    createPoll(pollQuestion, clean, pollDesc);
+    createPoll(pollQuestion, clean, pollDesc, {
+      allowMultiple: pollAllowMultiple,
+      anonymous: pollAnonymous,
+    });
     setPollQuestion('');
     setPollDesc('');
     setPollOptions(['', '', '']);
+    setPollAllowMultiple(false);
+    setPollAnonymous(false);
     setPollModalOpen(false);
   };
 
@@ -137,7 +144,10 @@ export function UsefulPage() {
       {tab === 'polls' && (
         <div className="grid gap-4 lg:grid-cols-2">
           {data.polls.map((poll) => {
-            const totalVotes = poll.options.reduce((s, o) => s + o.voterIds.length, 0);
+            const totalVotes = poll.options.reduce(
+              (s, o) => s + (poll.anonymous ? o.voteCount ?? 0 : o.voterIds.length),
+              0
+            );
             return (
               <Card key={poll.id} className="min-w-0 p-4 sm:p-5">
                 <div className="flex items-start justify-between gap-2">
@@ -146,6 +156,16 @@ export function UsefulPage() {
                       <h3 className="break-words text-base font-medium text-[#171717] dark:text-[#ededed]">
                         {poll.question}
                       </h3>
+                      {poll.allowMultiple && (
+                        <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                          Несколько
+                        </Badge>
+                      )}
+                      {poll.anonymous && (
+                        <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
+                          Анонимно
+                        </Badge>
+                      )}
                       {poll.closed && (
                         <Badge className="border-[#171717]/10 bg-[#f4f4f5] text-[#525252] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#a1a1a6]">
                           Завершён
@@ -188,9 +208,13 @@ export function UsefulPage() {
 
                 <div className="mt-4 space-y-2">
                   {poll.options.map((opt) => {
-                    const pct =
-                      totalVotes > 0 ? Math.round((opt.voterIds.length / totalVotes) * 100) : 0;
-                    const voted = currentUser ? opt.voterIds.includes(currentUser.id) : false;
+                    const count = poll.anonymous ? opt.voteCount ?? 0 : opt.voterIds.length;
+                    const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                    const voted = poll.anonymous
+                      ? Boolean(poll.myOptionIds?.includes(opt.id))
+                      : currentUser
+                        ? opt.voterIds.includes(currentUser.id)
+                        : false;
 
                     return (
                       <button
@@ -211,7 +235,7 @@ export function UsefulPage() {
                         <div className="relative flex items-center justify-between gap-2">
                           <span className="min-w-0 break-words">{opt.text}</span>
                           <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-[#525252] dark:text-[#a1a1a6]">
-                            {opt.voterIds.length} ({pct}%)
+                            {count} ({pct}%)
                           </span>
                         </div>
                       </button>
@@ -492,6 +516,26 @@ export function UsefulPage() {
             >
               + Добавить вариант
             </button>
+          </div>
+          <div className="space-y-2 border-t border-[#171717]/8 pt-3 text-xs text-[#525252] dark:border-[#ededed]/8 dark:text-[#a1a1a6]">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pollAllowMultiple}
+                onChange={(e) => setPollAllowMultiple(e.target.checked)}
+                className="h-4 w-4 accent-[#2563eb]"
+              />
+              Разрешить выбор нескольких вариантов
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={pollAnonymous}
+                onChange={(e) => setPollAnonymous(e.target.checked)}
+                className="h-4 w-4 accent-[#2563eb]"
+              />
+              Анонимное голосование (список голосов скрыт)
+            </label>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button

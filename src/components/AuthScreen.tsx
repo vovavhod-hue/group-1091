@@ -10,12 +10,27 @@ import {
 } from 'lucide-react';
 import { DEFAULT_GROUP_ID } from '../config/groups';
 import { useApp } from '../context/AppContext';
+import { isInsideTelegram } from '../lib/telegram';
 import { BrandMark, btnAccent, btnSecondary, inputClass } from './ui';
 
 export function AuthScreen() {
-  const { login, register, verifyEmail, resendVerificationCode, groups, theme, toggleTheme } =
-    useApp();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const {
+    login,
+    loginWithTelegram,
+    register,
+    verifyEmail,
+    resendVerificationCode,
+    requestPasswordReset,
+    confirmPasswordReset,
+    groups,
+    theme,
+    toggleTheme,
+  } = useApp();
+  const [mode, setMode] = useState<'login' | 'register' | 'reset'>('login');
+  const [resetStep, setResetStep] = useState<'email' | 'code'>('email');
+  const [resetCode, setResetCode] = useState('');
+  const [resetNewPass, setResetNewPass] = useState('');
+  const inTelegram = isInsideTelegram();
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
@@ -44,6 +59,31 @@ export function AuthScreen() {
       if (pendingEmail) {
         const res = await verifyEmail(pendingEmail, code);
         if (!res.ok) setError(res.error ?? 'Неверный код');
+        return;
+      }
+
+      if (mode === 'reset') {
+        if (resetStep === 'email') {
+          const res = await requestPasswordReset(email);
+          if (!res.ok) {
+            setError(res.error ?? 'Не удалось отправить код');
+          } else {
+            setResetStep('code');
+            setCooldown(res.cooldownSeconds ?? 60);
+            setInfo('Если аккаунт найден, мы отправили 6-значный код на почту');
+          }
+        } else {
+          const res = await confirmPasswordReset(email, resetCode, resetNewPass);
+          if (!res.ok) {
+            setError(res.error ?? 'Не удалось обновить пароль');
+          } else {
+            setMode('login');
+            setResetStep('email');
+            setResetCode('');
+            setResetNewPass('');
+            setInfo('Пароль изменён — войдите с новым паролем');
+          }
+        }
         return;
       }
 
@@ -164,16 +204,22 @@ export function AuthScreen() {
                 <h2 className="text-base font-medium text-[#171717] dark:text-[#ededed]">
                   {pendingEmail
                     ? 'Подтверждение почты'
-                    : mode === 'register'
-                      ? 'Регистрация'
-                      : 'Вход'}
+                    : mode === 'reset'
+                      ? 'Сброс пароля'
+                      : mode === 'register'
+                        ? 'Регистрация'
+                        : 'Вход'}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#6b6b70] dark:text-[#85858b]">
                   {pendingEmail
                     ? pendingEmail
-                    : mode === 'register'
-                      ? 'Создайте профиль — отправим 6-значный код на почту'
-                      : 'Почта и пароль от портала'}
+                    : mode === 'reset'
+                      ? resetStep === 'email'
+                        ? 'Отправим 6-значный код на почту'
+                        : 'Введите код из письма и новый пароль'
+                      : mode === 'register'
+                        ? 'Создайте профиль — отправим 6-значный код на почту'
+                        : 'Почта и пароль от портала'}
                 </p>
               </div>
               <button
@@ -190,7 +236,7 @@ export function AuthScreen() {
               </button>
             </div>
 
-            {!pendingEmail && (
+            {!pendingEmail && mode !== 'reset' && (
               <div className="mb-5 grid grid-cols-2 rounded-lg bg-[#f4f4f5] p-1 dark:bg-[#141415]">
                 <button
                   type="button"
@@ -252,6 +298,57 @@ export function AuthScreen() {
                       className={`${inputClass} py-3 text-center font-mono text-xl font-medium tracking-[0.35em] tabular-nums`}
                     />
                   </div>
+                </>
+              ) : mode === 'reset' ? (
+                <>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                      Электронная почта
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      disabled={resetStep === 'code'}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="student@example.com"
+                      className={inputClass}
+                      autoComplete="email"
+                    />
+                  </div>
+                  {resetStep === 'code' && (
+                    <>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                          6-значный код
+                        </label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          required
+                          maxLength={6}
+                          value={resetCode}
+                          onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          placeholder="000000"
+                          className={`${inputClass} py-2.5 text-center font-mono text-lg tracking-[0.3em] tabular-nums`}
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1.5 block text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+                          Новый пароль
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={resetNewPass}
+                          onChange={(e) => setResetNewPass(e.target.value)}
+                          placeholder="От 6 символов"
+                          className={inputClass}
+                          autoComplete="new-password"
+                        />
+                      </div>
+                    </>
+                  )}
                 </>
               ) : (
                 <>
@@ -362,12 +459,65 @@ export function AuthScreen() {
                   </>
                 ) : pendingEmail ? (
                   'Подтвердить и создать аккаунт'
+                ) : mode === 'reset' ? (
+                  resetStep === 'email' ? 'Отправить код для сброса' : 'Сохранить новый пароль'
                 ) : mode === 'register' ? (
                   'Отправить код на почту'
                 ) : (
                   'Войти'
                 )}
               </button>
+
+              {!pendingEmail && mode === 'login' && (
+                <div className="flex flex-col gap-2">
+                  {inTelegram && (
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => {
+                        setError(null);
+                        setSubmitting(true);
+                        void loginWithTelegram()
+                          .then((res) => {
+                            if (!res.ok) setError(res.error ?? 'Не удалось войти через Telegram');
+                          })
+                          .finally(() => setSubmitting(false));
+                      }}
+                      className={`${btnSecondary} h-9 w-full`}
+                    >
+                      Войти через Telegram
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('reset');
+                      setResetStep('email');
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="self-center text-xs text-[#6b6b70] transition-colors hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
+                  >
+                    Забыли пароль?
+                  </button>
+                </div>
+              )}
+
+              {!pendingEmail && mode === 'reset' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode('login');
+                    setResetStep('email');
+                    setError(null);
+                    setInfo(null);
+                  }}
+                  className="inline-flex items-center gap-1 text-xs text-[#6b6b70] hover:text-[#171717] cursor-pointer dark:text-[#85858b] dark:hover:text-[#ededed]"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  Назад ко входу
+                </button>
+              )}
 
               {pendingEmail && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -397,7 +547,7 @@ export function AuthScreen() {
               )}
             </form>
 
-            {!pendingEmail && (
+            {!pendingEmail && mode !== 'reset' && (
               <p className="mt-5 text-center text-xs text-[#6b6b70] dark:text-[#85858b]">
                 Роли старосты и зам. старосты выдаёт администратор
               </p>

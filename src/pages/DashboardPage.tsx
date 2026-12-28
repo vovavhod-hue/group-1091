@@ -17,7 +17,7 @@ import {
 import { Badge, Card } from '../components/ui';
 
 export function DashboardPage() {
-  const { data, currentUser, currentParity, navigate, toggleHomeworkDone, votePoll } = useApp();
+  const { data, currentUser, currentParity, viewedSemesterId, navigate, toggleHomeworkDone, votePoll } = useApp();
 
   const subjectMap = useMemo(
     () => Object.fromEntries(data.subjects.map((s) => [s.id, s])),
@@ -31,9 +31,14 @@ export function DashboardPage() {
   const todayLessons = useMemo(
     () =>
       data.schedule
-        .filter((e) => e.dayOfWeek === todayDay && (e.parity === 'both' || e.parity === currentParity))
+        .filter(
+          (e) =>
+            e.dayOfWeek === todayDay &&
+            (e.parity === 'both' || e.parity === currentParity) &&
+            (!e.subgroup || !currentUser?.subgroup || e.subgroup === currentUser.subgroup)
+        )
         .sort((a, b) => a.pairNumber - b.pairNumber),
-    [data.schedule, todayDay, currentParity]
+    [data.schedule, todayDay, currentParity, currentUser?.subgroup]
   );
 
   const liveStatus = useMemo(
@@ -45,21 +50,26 @@ export function DashboardPage() {
   const myStudentId = currentUser?.id ?? data.students[0]?.id;
 
   const gradeStats = useMemo(() => {
-    const myGrades = data.grades.filter((g) => g.studentId === myStudentId);
+    const myGrades = data.grades.filter(
+      (g) => g.studentId === myStudentId && (g.semesterId || '2026-fall') === viewedSemesterId
+    );
     const overall = calcAverage(myGrades);
     const perSubject = data.subjects.map((sub) =>
       calcAverage(myGrades.filter((g) => g.subjectId === sub.id))
     );
     const scholarship = getScholarshipStatus(perSubject);
     return { overall, count: myGrades.length, scholarship };
-  }, [data.grades, data.subjects, myStudentId]);
+  }, [data.grades, data.subjects, myStudentId, viewedSemesterId]);
 
   const attStats = useMemo(() => {
-    const total = data.attendanceSessions.length;
+    const semSessions = data.attendanceSessions.filter(
+      (s) => (s.semesterId || '2026-fall') === viewedSemesterId
+    );
+    const total = semSessions.length;
     if (total === 0) return { pct: 100, missedHours: 0, total };
     let attended = 0;
     let missedHours = 0;
-    for (const s of data.attendanceSessions) {
+    for (const s of semSessions) {
       const st = data.attendanceRecords[`${s.id}::${myStudentId}`] ?? 'P';
       if (st === 'P') attended += 1;
       else missedHours += 2;
@@ -69,7 +79,7 @@ export function DashboardPage() {
       missedHours,
       total,
     };
-  }, [data.attendanceSessions, data.attendanceRecords, myStudentId]);
+  }, [data.attendanceSessions, data.attendanceRecords, myStudentId, viewedSemesterId]);
 
   const doneIds = data.homeworkDoneIds;
   const upcomingHomework = useMemo(
@@ -413,13 +423,17 @@ export function DashboardPage() {
               <div className="space-y-2">
                 {(() => {
                   const totalVotes = activePoll.options.reduce(
-                    (sum, o) => sum + o.voterIds.length,
+                    (sum, o) => sum + (activePoll.anonymous ? o.voteCount ?? 0 : o.voterIds.length),
                     0
                   );
                   return activePoll.options.map((opt) => {
-                    const pct =
-                      totalVotes > 0 ? Math.round((opt.voterIds.length / totalVotes) * 100) : 0;
-                    const voted = currentUser ? opt.voterIds.includes(currentUser.id) : false;
+                    const count = activePoll.anonymous ? opt.voteCount ?? 0 : opt.voterIds.length;
+                    const pct = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                    const voted = activePoll.anonymous
+                      ? Boolean(activePoll.myOptionIds?.includes(opt.id))
+                      : currentUser
+                        ? opt.voterIds.includes(currentUser.id)
+                        : false;
                     return (
                       <button
                         key={opt.id}

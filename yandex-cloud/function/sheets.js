@@ -166,8 +166,11 @@ function extract1cGrades(rows, source, users) {
   }
 
   const upserts = [];
+  const debts = [];
+  const clearedDebtIds = new Set();
   const syncedDates = new Set(columns.map((x) => x.date));
   const matchedUserIds = new Set();
+  const semesterId = source.semesterId || '2026-fall';
 
   for (let r = 3; r < rows.length; r++) {
     const row = rows[r] || [];
@@ -181,21 +184,46 @@ function extract1cGrades(rows, source, users) {
     matchedUserIds.add(user.id);
 
     for (const col of columns) {
-      const value = parseGradeVal(row[col.col]);
-      if (value === null) continue;
-      upserts.push({
-        id: `gr_gs1c_${rowNum}_${col.slot}`,
-        studentId: user.id,
-        subjectId,
-        value,
-        label: col.label,
-        date: col.date,
-        weight: 1,
-      });
+      const rawCell = String(row[col.col] || '').trim();
+      const value = parseGradeVal(rawCell);
+      const debtId = `debt_1c_${rowNum}_${col.slot}`;
+      if (value !== null) {
+        upserts.push({
+          id: `gr_gs1c_${rowNum}_${col.slot}`,
+          studentId: user.id,
+          subjectId,
+          value,
+          label: col.label,
+          date: col.date,
+          weight: 1,
+          semesterId,
+        });
+        clearedDebtIds.add(debtId);
+      } else if (!col.isFinal && (rawCell === '-' || rawCell.toLowerCase() === 'н/с')) {
+        debts.push({
+          id: debtId,
+          studentId: user.id,
+          subjectId,
+          label: col.label,
+          note: 'Отмечено «-» в таблице 1С',
+          semesterId,
+          resolved: false,
+          source: 'sheet',
+        });
+      }
     }
   }
 
-  return { upserts, matchedUserIds, syncedDates, idPrefix: 'gr_gs1c_', replaceMatchingDates: true };
+  return {
+    upserts,
+    debts,
+    clearedDebtIds,
+    matchedUserIds,
+    syncedDates,
+    idPrefix: 'gr_gs1c_',
+    debtPrefix: 'debt_1c_',
+    replaceMatchingDates: true,
+  };
 }
 
 function extractTrizbdGrades(rows, source, users) {
@@ -242,8 +270,11 @@ function extractTrizbdGrades(rows, source, users) {
   }
 
   const upserts = [];
+  const debts = [];
+  const clearedDebtIds = new Set();
   const matchedUserIds = new Set();
   const finalUpdatedUserIds = new Set();
+  const semesterId = source.semesterId || '2026-fall';
 
   for (let r = 1; r < rows.length; r++) {
     const row = rows[r] || [];
@@ -257,20 +288,36 @@ function extractTrizbdGrades(rows, source, users) {
     matchedUserIds.add(user.id);
 
     for (const col of columns) {
+      const rawCell = String(row[col.col] || '').trim();
       if (col.kind === 'grade') {
-        const value = parseGradeVal(row[col.col]);
-        if (value === null) continue;
-        upserts.push({
-          id: `gr_gstriz_${rowNum}_${col.slot}`,
-          studentId: user.id,
-          subjectId,
-          value,
-          label: col.label,
-          date: col.date,
-          weight: 1,
-        });
+        const value = parseGradeVal(rawCell);
+        const debtId = `debt_triz_${rowNum}_${col.slot}`;
+        if (value !== null) {
+          upserts.push({
+            id: `gr_gstriz_${rowNum}_${col.slot}`,
+            studentId: user.id,
+            subjectId,
+            value,
+            label: col.label,
+            date: col.date,
+            weight: 1,
+            semesterId,
+          });
+          clearedDebtIds.add(debtId);
+        } else if (rawCell === '-2' || rawCell.toLowerCase() === 'долг') {
+          debts.push({
+            id: debtId,
+            studentId: user.id,
+            subjectId,
+            label: col.label,
+            note: 'Отмечено «-2» в таблице ТРиЗБД',
+            semesterId,
+            resolved: false,
+            source: 'sheet',
+          });
+        }
       } else if (col.kind === 'kr') {
-        const kr = scoreToKrGrade(row[col.col]);
+        const kr = scoreToKrGrade(rawCell);
         if (!kr) continue;
         upserts.push({
           id: `gr_gstriz_${rowNum}_kr`,
@@ -280,6 +327,7 @@ function extractTrizbdGrades(rows, source, users) {
           label: `КР (${kr.score} б.)`,
           date: col.date,
           weight: 1,
+          semesterId,
         });
       }
     }
@@ -297,29 +345,43 @@ function extractTrizbdGrades(rows, source, users) {
         label: 'Итог',
         date: source.finalDate || '2026-12-16',
         weight: 1,
+        semesterId,
       });
     }
   }
 
   return {
     upserts,
+    debts,
+    clearedDebtIds,
     matchedUserIds,
     finalUpdatedUserIds,
     syncedDates: new Set(),
     idPrefix: 'gr_gstriz_',
+    debtPrefix: 'debt_triz_',
     replaceMatchingDates: false,
   };
 }
 
-async function syncGroupGradesFromSheets({ gId, config, users, existingGrades, upsertItem, deleteItem }) {
+async function syncGroupGradesFromSheets({
+  gId,
+  config,
+  users,
+  existingGrades,
+  existingDebts = [],
+  upsertItem,
+  deleteItem,
+}) {
   const sources = Array.isArray(config && config.sources) ? config.sources : [];
   if (sources.length === 0) {
     throw new Error('Источники Google Таблиц для этой группы не настроены.');
   }
 
   const existingById = new Map(existingGrades.map((g) => [g.id, g]));
+  const existingDebtById = new Map(existingDebts.map((d) => [d.id, d]));
   let upserted = 0;
   let removedDuplicates = 0;
+  let debtsSynced = 0;
   const details = [];
 
   for (const source of sources) {
@@ -368,7 +430,8 @@ async function syncGroupGradesFromSheets({ gId, config, users, existingGrades, u
         prev.subjectId === item.subjectId &&
         prev.value === item.value &&
         prev.label === item.label &&
-        prev.date === item.date
+        prev.date === item.date &&
+        (prev.semesterId || '2026-fall') === (item.semesterId || '2026-fall')
       ) {
         continue;
       }
@@ -377,16 +440,33 @@ async function syncGroupGradesFromSheets({ gId, config, users, existingGrades, u
       sourceChanged += 1;
     }
 
+    // Sync lab debts from '-' / '-2' markers and clear closed ones automatically
+    let sourceDebts = 0;
+    for (const d of extracted.debts || []) {
+      const prev = existingDebtById.get(d.id);
+      if (prev && prev.resolved) continue;
+      if (prev && prev.label === d.label && prev.note === d.note && !prev.resolved) continue;
+      await upsertItem(`g#${gId}#debts`, d.id, d);
+      debtsSynced += 1;
+      sourceDebts += 1;
+    }
+    for (const clearedId of extracted.clearedDebtIds || []) {
+      if (existingDebtById.has(clearedId)) {
+        await deleteItem(`g#${gId}#debts`, clearedId);
+      }
+    }
+
     details.push({
       subjectId: source.subjectId,
       matchedStudents: extracted.matchedUserIds.size,
       totalParsed: extracted.upserts.length,
       updated: sourceChanged,
       removedDuplicates: toDelete.length,
+      debtsUpdated: sourceDebts,
     });
   }
 
-  return { ok: true, upserted, removedDuplicates, details };
+  return { ok: true, upserted, removedDuplicates, debtsSynced, details };
 }
 
 module.exports = {

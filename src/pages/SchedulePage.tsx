@@ -4,6 +4,7 @@ import {
   Bell,
   Calendar,
   Clock,
+  Download,
   ExternalLink,
   LayoutGrid,
   List,
@@ -22,6 +23,7 @@ import {
   SUBJECT_COLORS,
 } from '../config/groups';
 import { useApp } from '../context/AppContext';
+import { exportScheduleToIcs } from '../lib/ics';
 import { getEffectiveDayOfWeek, pluralizeRu } from '../lib/utils';
 import { LessonParity, LessonType, ScheduleEntry } from '../types';
 import {
@@ -39,6 +41,7 @@ import {
 export function SchedulePage() {
   const {
     data,
+    currentUser,
     currentParity,
     canManage,
     syncPolytechSchedule,
@@ -46,10 +49,13 @@ export function SchedulePage() {
     updateScheduleEntry,
     deleteScheduleEntry,
     addAnnouncement,
+    notify,
   } = useApp();
 
   const [parityFilter, setParityFilter] = useState<'auto' | 'odd' | 'even'>('auto');
-  const [subgroupFilter, setSubgroupFilter] = useState<'all' | '1' | '2'>('all');
+  const [subgroupFilter, setSubgroupFilter] = useState<'all' | '1' | '2'>(() =>
+    currentUser?.subgroup === 2 ? '2' : currentUser?.subgroup === 1 ? '1' : 'all'
+  );
   const [selectedDay, setSelectedDay] = useState<number>(() => getEffectiveDayOfWeek());
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [syncing, setSyncing] = useState(false);
@@ -195,6 +201,25 @@ export function SchedulePage() {
             <button type="button" onClick={() => setShowBells(true)} className={btnSecondary}>
               <Bell className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" strokeWidth={1.5} />
               Звонки
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                exportScheduleToIcs({
+                  groupId: data.groupId,
+                  schedule: data.schedule,
+                  subjects: data.subjects,
+                  bellSlots: data.bellSlots,
+                  parityReferenceDate: data.parityReferenceDate,
+                  subgroupFilter,
+                });
+                notify('Файл календаря (.ics) скачан');
+              }}
+              className={btnSecondary}
+              title="Экспортировать расписание в календарь телефона"
+            >
+              <Download className="h-4 w-4 text-[#6b6b70] dark:text-[#85858b]" strokeWidth={1.5} />
+              В календарь
             </button>
             <a
               href="https://polytech-schedule.ru/"

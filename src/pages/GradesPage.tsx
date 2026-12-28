@@ -58,11 +58,28 @@ function shortColTag(label: string): string {
 const LABEL_PRESETS = ['Пара', 'Лаб', 'Контрольная', 'Аттестация', 'Экзамен', 'Итог'];
 
 export function GradesPage() {
-  const { data, currentUser, canManage, syncGradesFromSheets, addGrade, updateGrade, deleteGrade } =
-    useApp();
+  const {
+    data,
+    currentUser,
+    canManage,
+    semesters,
+    viewedSemesterId,
+    setViewedSemesterId,
+    syncGradesFromSheets,
+    addGrade,
+    updateGrade,
+    deleteGrade,
+  } = useApp();
   const [tab, setTab] = useState<'journal' | 'mine' | 'calculator'>('journal');
   const [selectedSubjectId, setSelectedSubjectId] = useState<string>('all');
   const [syncingSheets, setSyncingSheets] = useState(false);
+
+  const semesterGrades = useMemo(
+    () => data.grades.filter((g) => (g.semesterId || '2026-fall') === viewedSemesterId),
+    [data.grades, viewedSemesterId]
+  );
+  const viewedSemester = semesters.find((s) => s.id === viewedSemesterId);
+  const archiveSemester = semesters.find((s) => s.id !== viewedSemesterId && data.grades.some((g) => (g.semesterId || '2026-fall') === s.id));
 
   // Add/Edit grade modal
   const [gradeModalOpen, setGradeModalOpen] = useState(false);
@@ -134,7 +151,7 @@ export function GradesPage() {
   // Columns for the single-subject paper-journal grid (regular grades grouped by date; final grade gets its own sticky column)
   const subjectJournal = useMemo(() => {
     if (selectedSubjectId === 'all') return null;
-    const subGrades = data.grades.filter((g) => g.subjectId === selectedSubjectId);
+    const subGrades = semesterGrades.filter((g) => g.subjectId === selectedSubjectId);
     const regular = subGrades.filter((g) => !isFinalGrade(g));
     const finals = subGrades.filter((g) => isFinalGrade(g));
 
@@ -173,11 +190,11 @@ export function GradesPage() {
     }
 
     return { dates, dateTagMap, byStudent, hasFinals: finals.length > 0 };
-  }, [data.grades, data.students, selectedSubjectId]);
+  }, [semesterGrades, data.students, selectedSubjectId]);
 
   // Personal / selected student gradebook stats
   const myGradesData = useMemo(() => {
-    const stuGrades = data.grades.filter((g) => g.studentId === activeGradebookStudentId);
+    const stuGrades = semesterGrades.filter((g) => g.studentId === activeGradebookStudentId);
     const overallAvg = calcAverage(stuGrades);
     const perSubject = data.subjects.map((sub) => {
       const list = stuGrades
@@ -190,11 +207,11 @@ export function GradesPage() {
     });
     const scholarship = getScholarshipStatus(perSubject.map((x) => x.avg));
     return { totalCount: stuGrades.length, overallAvg, perSubject, scholarship };
-  }, [data.grades, data.subjects, activeGradebookStudentId]);
+  }, [semesterGrades, data.subjects, activeGradebookStudentId]);
 
   // Calculator computations
   const calcData = useMemo(() => {
-    const existingGrades = data.grades
+    const existingGrades = semesterGrades
       .filter((g) => g.studentId === calcStudentId && g.subjectId === calcSubjectId)
       .map((g) => g.value);
     const combined = [...existingGrades, ...simulatedGrades];
@@ -210,7 +227,7 @@ export function GradesPage() {
     const fivesFor4 = calcGradesNeededForTarget(combined, 3.5, 5);
 
     const perSubjectAverages = data.subjects.map((sub) => {
-      const vals = data.grades
+      const vals = semesterGrades
         .filter((g) => g.studentId === calcStudentId && g.subjectId === sub.id)
         .map((g) => g.value);
       const list = sub.id === calcSubjectId ? [...vals, ...simulatedGrades] : vals;
@@ -228,7 +245,7 @@ export function GradesPage() {
       fivesFor4,
       scholarship,
     };
-  }, [data.grades, data.subjects, calcStudentId, calcSubjectId, simulatedGrades]);
+  }, [semesterGrades, data.subjects, calcStudentId, calcSubjectId, simulatedGrades]);
 
   const handleGradeDelete = (g: GradeEntry) => {
     if (!canManage) return;
@@ -241,30 +258,42 @@ export function GradesPage() {
     <div className="animate-fade-in space-y-5">
       <SectionHeader
         title="Оценки"
-        subtitle="Журнал по предметам и датам, личная зачётка и калькулятор стипендии"
+        subtitle={`${viewedSemester?.label ?? data.semesterLabel} · журнал, зачётка и калькулятор стипендии`}
         actions={
-          canManage && (
-            <>
-              {data.gradeSheetsConfigured && (
-                <button
-                  type="button"
-                  disabled={syncingSheets}
-                  onClick={() => {
-                    setSyncingSheets(true);
-                    void syncGradesFromSheets().finally(() => setSyncingSheets(false));
-                  }}
-                  className={btnSecondary}
-                  title="Подтянуть свежие оценки из Google Таблиц"
-                >
-                  <RefreshCw
-                    className={`h-4 w-4 text-[#6b6b70] dark:text-[#85858b] ${
-                      syncingSheets ? 'animate-spin' : ''
-                    }`}
-                    strokeWidth={1.5}
-                  />
-                  Синхронизировать
-                </button>
-              )}
+          <>
+            <select
+              aria-label="Выбор семестра"
+              value={viewedSemesterId}
+              onChange={(e) => setViewedSemesterId(e.target.value)}
+              className="h-9 rounded-lg border border-[#171717]/12 bg-white px-3 text-xs font-medium text-[#171717] outline-none focus:border-[#2563eb] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]"
+            >
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}{s.archived ? ' (архив)' : ''}
+                </option>
+              ))}
+            </select>
+            {canManage && data.gradeSheetsConfigured && (
+              <button
+                type="button"
+                disabled={syncingSheets}
+                onClick={() => {
+                  setSyncingSheets(true);
+                  void syncGradesFromSheets().finally(() => setSyncingSheets(false));
+                }}
+                className={btnSecondary}
+                title="Подтянуть свежие оценки из Google Таблиц"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 text-[#6b6b70] dark:text-[#85858b] ${
+                    syncingSheets ? 'animate-spin' : ''
+                  }`}
+                  strokeWidth={1.5}
+                />
+                Синхронизировать
+              </button>
+            )}
+            {canManage && (
               <button
                 type="button"
                 onClick={() =>
@@ -278,10 +307,27 @@ export function GradesPage() {
                 <Plus className="h-4 w-4" strokeWidth={1.5} />
                 Выставить оценку
               </button>
-            </>
-          )
+            )}
+          </>
         }
       />
+
+      {semesterGrades.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2563eb]/20 bg-[#2563eb]/6 px-4 py-3 text-xs text-[#1d4ed8] dark:border-[#60a5fa]/25 dark:bg-[#60a5fa]/10 dark:text-[#93c5fd]">
+          <span>
+            В семестре «{viewedSemester?.label ?? viewedSemesterId}» оценок пока нет — новый семестр начат с чистого листа.
+          </span>
+          {archiveSemester && (
+            <button
+              type="button"
+              onClick={() => setViewedSemesterId(archiveSemester.id)}
+              className="font-medium underline underline-offset-2 cursor-pointer"
+            >
+              Открыть архив: {archiveSemester.label}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Mode switcher */}
       <div className="no-scrollbar flex max-w-full overflow-x-auto rounded-lg border border-[#171717]/10 bg-white p-0.5 sm:inline-flex dark:border-[#ededed]/10 dark:bg-[#19191b]">
@@ -384,7 +430,7 @@ export function GradesPage() {
                   </thead>
                   <tbody>
                     {data.students.map((stu, rowIdx) => {
-                      const stuGrades = data.grades.filter((g) => g.studentId === stu.id);
+                      const stuGrades = semesterGrades.filter((g) => g.studentId === stu.id);
                       const overallAvg = calcAverage(stuGrades);
                       const isMe = currentUser?.id === stu.id;
                       const cellBg = isMe

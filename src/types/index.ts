@@ -16,10 +16,53 @@ export type RouteId =
   | 'grades'
   | 'attendance'
   | 'homework'
+  | 'session'
   | 'queue'
   | 'materials'
   | 'useful'
   | 'settings';
+
+export interface SemesterOption {
+  id: string;
+  label: string;
+  archived?: boolean;
+}
+
+export type ExamStatus = 'pending' | 'admitted' | 'passed' | 'retake';
+
+export interface SessionExam {
+  id: string;
+  subjectId: string;
+  type: 'exam' | 'diff_credit' | 'credit';
+  date: string;
+  time: string;
+  room: string;
+  teacher: string;
+  consultation?: string;
+  ticketsUrl?: string;
+  note?: string;
+}
+
+export interface DebtItem {
+  id: string;
+  studentId: string;
+  subjectId: string;
+  label: string;
+  note?: string;
+  semesterId?: string;
+  resolved?: boolean;
+  source?: 'sheet' | 'manual';
+}
+
+export interface CourseTopicItem {
+  id: string;
+  subjectId: string;
+  category: string;
+  title: string;
+  description?: string;
+  claimedById?: string | null;
+  claimedByName?: string | null;
+}
 
 export interface GroupOption {
   id: string;
@@ -36,6 +79,8 @@ export interface UserProfile {
   subgroup: 1 | 2;
   avatarColor: string;
   createdAt: string;
+  telegramLinked?: boolean;
+  telegramUsername?: string;
 }
 
 export interface StudentRecord {
@@ -98,6 +143,7 @@ export interface GradeEntry {
   label: string;
   date: string;
   weight?: number;
+  semesterId?: string;
 }
 
 export interface AttendanceSession {
@@ -106,6 +152,7 @@ export interface AttendanceSession {
   pairNumber: number;
   subjectId: string;
   topic?: string;
+  semesterId?: string;
 }
 
 export interface HomeworkItem {
@@ -155,6 +202,7 @@ export interface PollOption {
   id: string;
   text: string;
   voterIds: string[];
+  voteCount?: number;
 }
 
 export interface PollItem {
@@ -165,6 +213,9 @@ export interface PollItem {
   createdBy: string;
   createdById?: string;
   closed?: boolean;
+  allowMultiple?: boolean;
+  anonymous?: boolean;
+  myOptionIds?: string[];
   options: PollOption[];
 }
 
@@ -190,6 +241,8 @@ export interface BuildingRoom {
 export interface GroupDataStore {
   groupId: string;
   semesterLabel: string;
+  semesters?: SemesterOption[];
+  activeSemesterId?: string;
   parityReferenceDate: string;
   subjects: Subject[];
   students: StudentRecord[];
@@ -205,6 +258,10 @@ export interface GroupDataStore {
   labQueue: LabQueueEntry[];
   materials: MaterialItem[];
   polls: PollItem[];
+  sessionExams?: SessionExam[];
+  examStatuses?: Record<string, ExamStatus>;
+  debts?: DebtItem[];
+  courseTopics?: CourseTopicItem[];
   teachers: TeacherContact[];
   buildings: BuildingRoom[];
   telegramConfig: {
@@ -213,6 +270,7 @@ export interface GroupDataStore {
     notifyReplacements: boolean;
     notifyHomework: boolean;
     notifyPolls: boolean;
+    notifyMorningDigest?: boolean;
   };
   telegramConfigured?: boolean;
   polytechConfigured?: boolean;

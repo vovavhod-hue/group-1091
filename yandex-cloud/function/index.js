@@ -14,9 +14,21 @@ const {
   classifySmtpError,
   verifySmtpConnection,
   sendVerificationCodeEmail,
+  sendPasswordResetEmail,
 } = require('./mailer');
-const { isTelegramConfigured, escapeHtml, sendTelegramMessage } = require('./telegram');
+const {
+  isTelegramConfigured,
+  escapeHtml,
+  verifyTelegramInitData,
+  sendTelegramMessage,
+  buildMorningDigestHtml,
+} = require('./telegram');
 const { syncGroupGradesFromSheets } = require('./sheets');
+
+const DEFAULT_SEMESTERS = [
+  { id: '2026-fall', label: 'V семестр · Осень 2026', archived: true },
+  { id: '2027-spring', label: 'VI семестр · Весна 2027', archived: false },
+];
 
 const CODE_TTL_MS = 10 * 60 * 1000; // 10 минут
 const RESEND_COOLDOWN_MS = 60 * 1000; // 60 секунд
@@ -130,10 +142,14 @@ function getMoscowMondayISO(offsetWeeks = 0) {
 
 const MUTATING_ACTIONS = new Set([
   'profile.update',
+  'telegram.link',
+  'telegram.unlink',
   'admin.setRole',
   'admin.updateName',
   'admin.deleteMember',
   'group.updateMeta',
+  'semester.create',
+  'semester.setActive',
   'subject.add',
   'subject.update',
   'subject.delete',
@@ -163,6 +179,16 @@ const MUTATING_ACTIONS = new Set([
   'poll.vote',
   'poll.toggleClosed',
   'poll.delete',
+  'exam.add',
+  'exam.update',
+  'exam.delete',
+  'debt.add',
+  'debt.toggleDone',
+  'debt.delete',
+  'topic.add',
+  'topic.claim',
+  'topic.release',
+  'topic.delete',
   'polytech.syncSchedule',
 ]);
 
@@ -178,6 +204,9 @@ async function loadFullGroupState(user) {
     bellSlots,
     revItem,
     gradeSheetsMeta,
+    semestersMeta,
+    activeSemMeta,
+    tgLinkMeta,
     subjects,
     schedule,
     announcements,
@@ -192,12 +221,19 @@ async function loadFullGroupState(user) {
     polls,
     teachers,
     buildings,
+    sessionExams,
+    examStatuses,
+    debts,
+    courseTopics,
   ] = await Promise.all([
     getItem('groups', gId),
     listUsersByGroup(gId),
     getItem(`g#${gId}#meta`, 'bellSlots'),
     getItem(`g#${gId}#meta`, 'rev'),
     getItem(`g#${gId}#meta`, 'gradeSheets'),
+    getItem(`g#${gId}#meta`, 'semesters'),
+    getItem(`g#${gId}#meta`, 'activeSemesterId'),
+    getItem(`u#${user.id}`, 'telegram'),
     listItemsByPk(`g#${gId}#subjects`),
     listItemsByPk(`g#${gId}#schedule`),
     listItemsByPk(`g#${gId}#announcements`),
@@ -212,20 +248,58 @@ async function loadFullGroupState(user) {
     listItemsByPk(`g#${gId}#polls`),
     listItemsByPk(`g#${gId}#teachers`),
     listItemsByPk(`g#${gId}#buildings`),
+    listItemsByPk(`g#${gId}#sessionExams`),
+    getItem(`u#${user.id}`, 'examStatuses'),
+    listItemsByPk(`g#${gId}#debts`),
+    listItemsByPk(`g#${gId}#courseTopics`),
   ]);
+
+  const semesters =
+    semestersMeta && Array.isArray(semestersMeta.list) && semestersMeta.list.length > 0
+      ? semestersMeta.list
+      : DEFAULT_SEMESTERS;
+  const activeSemesterId =
+    (activeSemMeta && activeSemMeta.id) ||
+    (semesters.find((s) => !s.archived) || semesters[semesters.length - 1]).id;
 
   const attRecordMap = {};
   for (const r of attRecords) {
     attRecordMap[r.sk] = r.data.status;
   }
 
+  const sanitizedPolls = polls
+    .map((x) => {
+      const p = x.data;
+      if (!p.anonymous) return p;
+      const myOptionIds = (p.options || [])
+        .filter((o) => Array.isArray(o.voterIds) && o.voterIds.includes(user.id))
+        .map((o) => o.id);
+      return {
+        ...p,
+        myOptionIds,
+        options: (p.options || []).map((o) => ({
+          id: o.id,
+          text: o.text,
+          voterIds: [],
+          voteCount: Array.isArray(o.voterIds) ? o.voterIds.length : 0,
+        })),
+      };
+    })
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+
   return {
     rev: Number((revItem && revItem.v) || 0),
-    user: mapUserPublic(user),
+    user: {
+      ...mapUserPublic(user),
+      telegramLinked: Boolean(tgLinkMeta && tgLinkMeta.tgId),
+      telegramUsername: (tgLinkMeta && tgLinkMeta.username) || undefined,
+    },
     data: {
       groupId: gId,
-      semesterLabel: (groupMeta && groupMeta.semesterLabel) || 'Осень 2026 · 3 курс',
-      parityReferenceDate: (groupMeta && groupMeta.parityReferenceDate) || '2026-09-07',
+      semesterLabel: (groupMeta && groupMeta.semesterLabel) || 'VI семестр · Весна 2027',
+      semesters,
+      activeSemesterId,
+      parityReferenceDate: (groupMeta && groupMeta.parityReferenceDate) || '2026-08-31',
       subjects: subjects.map((x) => x.data).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
       students: users
         .map((u) => ({
@@ -245,9 +319,11 @@ async function loadFullGroupState(user) {
       announcements: announcements
         .map((x) => x.data)
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
-      grades: grades.map((x) => x.data).sort((a, b) => String(a.date).localeCompare(String(b.date))),
+      grades: grades
+        .map((x) => ({ ...x.data, semesterId: x.data.semesterId || '2026-fall' }))
+        .sort((a, b) => String(a.date).localeCompare(String(b.date))),
       attendanceSessions: attSessions
-        .map((x) => x.data)
+        .map((x) => ({ ...x.data, semesterId: x.data.semesterId || '2026-fall' }))
         .sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.pairNumber - b.pairNumber),
       attendanceRecords: attRecordMap,
       homework: homework
@@ -261,9 +337,17 @@ async function loadFullGroupState(user) {
       materials: materials
         .map((x) => x.data)
         .sort((a, b) => String(b.addedAt).localeCompare(String(a.addedAt))),
-      polls: polls
+      polls: sanitizedPolls,
+      sessionExams: sessionExams
         .map((x) => x.data)
-        .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+        .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999'))),
+      examStatuses: examStatuses && typeof examStatuses === 'object' ? examStatuses : {},
+      debts: debts
+        .map((x) => x.data)
+        .sort((a, b) => Number(Boolean(a.resolved)) - Number(Boolean(b.resolved)) || String(a.label).localeCompare(String(b.label), 'ru')),
+      courseTopics: courseTopics
+        .map((x) => x.data)
+        .sort((a, b) => String(a.category || '').localeCompare(String(b.category || ''), 'ru') || String(a.title).localeCompare(String(b.title), 'ru')),
       teachers: teachers.map((x) => x.data).sort((a, b) => a.name.localeCompare(b.name, 'ru')),
       buildings: buildings
         .map((x) => x.data)
@@ -274,6 +358,7 @@ async function loadFullGroupState(user) {
         notifyReplacements: true,
         notifyHomework: true,
         notifyPolls: false,
+        notifyMorningDigest: false,
       },
       telegramConfigured: isTelegramConfigured(),
       polytechConfigured: isPolytechConfigured(),
@@ -540,6 +625,113 @@ async function handleRequest(event, context, meta) {
       return respond(200, { token, ...state });
     }
 
+    if (action === 'auth.telegram') {
+      if (!isTelegramConfigured()) {
+        return respond(503, { error: 'Telegram-бот не настроен на сервере.' });
+      }
+      const tgUser = verifyTelegramInitData(body.initData);
+      if (!tgUser) {
+        return respond(401, { error: 'Не удалось проверить подпись Telegram. Откройте портал заново из бота.' });
+      }
+      const link = await getItem('tg_links', tgUser.id);
+      if (!link || !link.userId) {
+        return respond(404, {
+          notLinked: true,
+          error: 'Этот Telegram ещё не привязан. Войдите по почте и паролю, затем нажмите «Привязать Telegram» в Настройках.',
+        });
+      }
+      const user = await getUserById(link.userId);
+      if (!user) {
+        await deleteItem('tg_links', tgUser.id);
+        return respond(404, { notLinked: true, error: 'Связанный аккаунт не найден.' });
+      }
+      const token = signToken({ id: user.id, email: user.email, groupId: user.group_id });
+      const state = await loadFullGroupState(user);
+      return respond(200, { token, ...state });
+    }
+
+    if (action === 'auth.requestPasswordReset') {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return respond(400, { error: 'Укажите корректную электронную почту.' });
+      }
+      if (!isSmtpConfigured()) {
+        return respond(503, { error: 'Отправка писем не настроена администратором.' });
+      }
+      const user = await getUserByEmail(email);
+      if (!user || !user.email || user.password_hash === 'ROSTER_LOCKED') {
+        // Generic response to avoid account enumeration
+        return respond(200, { ok: true, cooldownSeconds: 60 });
+      }
+      const prev = await getItem('pwd_reset', email);
+      if (prev && Date.now() - Number(prev.lastSentAt || 0) < RESEND_COOLDOWN_MS) {
+        const leftSec = Math.ceil((RESEND_COOLDOWN_MS - (Date.now() - Number(prev.lastSentAt))) / 1000);
+        return respond(429, {
+          error: `Повторная отправка кода доступна через ${leftSec} с.`,
+          cooldownSeconds: leftSec,
+        });
+      }
+      const code = generateVerificationCode();
+      const now = Date.now();
+      await upsertItem('pwd_reset', email, {
+        userId: user.id,
+        email,
+        codeHash: hashVerificationCode(email, code),
+        expiresAt: now + CODE_TTL_MS,
+        lastSentAt: now,
+        attempts: 0,
+      });
+      try {
+        await sendPasswordResetEmail(email, user.full_name, code);
+      } catch (mailErr) {
+        const info = classifySmtpError(mailErr);
+        console.error('Password reset mail failed:', info.code, info.responseCode);
+        await deleteItem('pwd_reset', email);
+        return respond(502, { error: info.hint });
+      }
+      return respond(200, { ok: true, cooldownSeconds: 60 });
+    }
+
+    if (action === 'auth.confirmPasswordReset') {
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').replace(/\D/g, '');
+      const newPassword = String(body.newPassword || '');
+      if (!email || code.length !== 6) {
+        return respond(400, { error: 'Введите 6-значный код из письма.' });
+      }
+      if (newPassword.length < 6) {
+        return respond(400, { error: 'Новый пароль должен быть минимум 6 символов.' });
+      }
+      const reset = await getItem('pwd_reset', email);
+      if (!reset) {
+        return respond(400, { error: 'Код не найден или устарел. Запросите новый.' });
+      }
+      if (Date.now() > Number(reset.expiresAt || 0)) {
+        await deleteItem('pwd_reset', email);
+        return respond(400, { error: 'Срок действия кода истёк. Запросите новый.' });
+      }
+      if (Number(reset.attempts || 0) >= MAX_VERIFY_ATTEMPTS) {
+        await deleteItem('pwd_reset', email);
+        return respond(429, { error: 'Превышено число попыток. Запросите новый код.' });
+      }
+      if (!verifyCodeHash(email, code, reset.codeHash)) {
+        const nextAttempts = Number(reset.attempts || 0) + 1;
+        if (nextAttempts >= MAX_VERIFY_ATTEMPTS) {
+          await deleteItem('pwd_reset', email);
+          return respond(429, { error: 'Превышено число неверных попыток. Запросите новый код.' });
+        }
+        await upsertItem('pwd_reset', email, { ...reset, attempts: nextAttempts });
+        return respond(400, { error: `Неверный код. Осталось попыток: ${MAX_VERIFY_ATTEMPTS - nextAttempts}.` });
+      }
+      const newHash = hashPassword(newPassword);
+      await query(
+        `DECLARE $id AS Utf8; DECLARE $h AS Utf8; UPDATE portal_users SET password_hash = $h WHERE id = $id;`,
+        { $id: TypedValues.utf8(reset.userId), $h: TypedValues.utf8(newHash) }
+      );
+      await deleteItem('pwd_reset', email);
+      return respond(200, { ok: true });
+    }
+
     // === AUTHENTICATED ROUTES ===
     const token = extractBearer(event.headers);
     const decoded = verifyToken(token);
@@ -565,12 +757,53 @@ async function handleRequest(event, context, meta) {
     }
 
     if (action === 'profile.update') {
-      const fullName = String(body.name || '').trim();
-      if (fullName.length < 2) return respond(400, { error: 'Минимум 2 символа.' });
-      await query(
-        `DECLARE $id AS Utf8; DECLARE $name AS Utf8; UPDATE portal_users SET full_name = $name WHERE id = $id;`,
-        { $id: TypedValues.utf8(user.id), $name: TypedValues.utf8(fullName) }
-      );
+      const hasName = body.name !== undefined;
+      const hasSubgroup = body.subgroup !== undefined;
+      if (hasName) {
+        const fullName = String(body.name || '').trim();
+        if (fullName.length < 2) return respond(400, { error: 'Минимум 2 символа.' });
+        await query(
+          `DECLARE $id AS Utf8; DECLARE $name AS Utf8; UPDATE portal_users SET full_name = $name WHERE id = $id;`,
+          { $id: TypedValues.utf8(user.id), $name: TypedValues.utf8(fullName) }
+        );
+      }
+      if (hasSubgroup) {
+        const sg = Number(body.subgroup) === 2 ? 2 : 1;
+        await query(
+          `DECLARE $id AS Utf8; DECLARE $sg AS Int32; UPDATE portal_users SET subgroup = $sg WHERE id = $id;`,
+          { $id: TypedValues.utf8(user.id), $sg: TypedValues.int32(sg) }
+        );
+      }
+      return respond(200, { ok: true });
+    }
+
+    if (action === 'telegram.link') {
+      if (!isTelegramConfigured()) {
+        return respond(503, { error: 'Telegram-бот ещё не настроен на сервере.' });
+      }
+      const tgUser = verifyTelegramInitData(body.initData);
+      if (!tgUser) {
+        return respond(401, { error: 'Откройте портал внутри Telegram, чтобы привязать аккаунт.' });
+      }
+      const prevUserLink = await getItem(`u#${user.id}`, 'telegram');
+      if (prevUserLink && prevUserLink.tgId && prevUserLink.tgId !== tgUser.id) {
+        await deleteItem('tg_links', prevUserLink.tgId);
+      }
+      await upsertItem('tg_links', tgUser.id, { userId: user.id, groupId: gId });
+      await upsertItem(`u#${user.id}`, 'telegram', {
+        tgId: tgUser.id,
+        username: tgUser.username || undefined,
+        linkedAt: new Date().toISOString(),
+      });
+      return respond(200, { ok: true, username: tgUser.username || undefined });
+    }
+
+    if (action === 'telegram.unlink') {
+      const prev = await getItem(`u#${user.id}`, 'telegram');
+      if (prev && prev.tgId) {
+        await deleteItem('tg_links', prev.tgId);
+      }
+      await deleteItem(`u#${user.id}`, 'telegram');
       return respond(200, { ok: true });
     }
 
@@ -691,6 +924,88 @@ async function handleRequest(event, context, meta) {
       } catch (err) {
         return respond(502, { error: err && err.message ? err.message : 'Ошибка отправки в Telegram.' });
       }
+    }
+
+    if (action === 'telegram.sendDigest') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      if (!isTelegramConfigured()) {
+        return respond(503, { error: 'Токен бота ещё не добавлен.' });
+      }
+      const groupMeta = await getItem('groups', gId);
+      const chatId = String(
+        body.chatId !== undefined
+          ? body.chatId
+          : (groupMeta && groupMeta.telegramConfig && groupMeta.telegramConfig.chatId) || ''
+      ).trim();
+      if (!chatId) return respond(400, { error: 'Укажите Chat ID Telegram.' });
+      const [subjects, schedule, homework, bellSlots] = await Promise.all([
+        listItemsByPk(`g#${gId}#subjects`),
+        listItemsByPk(`g#${gId}#schedule`),
+        listItemsByPk(`g#${gId}#homework`),
+        getItem(`g#${gId}#meta`, 'bellSlots'),
+      ]);
+      const html = buildMorningDigestHtml({
+        groupId: gId,
+        parityReferenceDate: (groupMeta && groupMeta.parityReferenceDate) || '2026-08-31',
+        schedule: schedule.map((x) => x.data),
+        subjects: subjects.map((x) => x.data),
+        homework: homework.map((x) => x.data),
+        bellSlots: Array.isArray(bellSlots) ? bellSlots : [],
+      });
+      try {
+        await sendTelegramMessage(chatId, html);
+        return respond(200, { ok: true });
+      } catch (err) {
+        return respond(502, { error: err && err.message ? err.message : 'Ошибка отправки сводки.' });
+      }
+    }
+
+    // --- SEMESTERS ---
+    if (action === 'semester.create') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const label = String(body.label || '').trim();
+      if (label.length < 2 || label.length > 60) {
+        return respond(400, { error: 'Укажите название семестра (от 2 до 60 символов).' });
+      }
+      const rawId = String(body.id || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      const id = rawId || `sem_${Date.now()}`;
+      const existingMeta = await getItem(`g#${gId}#meta`, 'semesters');
+      const curList =
+        existingMeta && Array.isArray(existingMeta.list) && existingMeta.list.length > 0
+          ? existingMeta.list
+          : DEFAULT_SEMESTERS;
+      if (curList.some((s) => s.id === id)) {
+        return respond(409, { error: 'Семестр с таким ID уже существует.' });
+      }
+      const makeActive = body.setActive !== false;
+      const nextList = [
+        ...curList.map((s) => (makeActive ? { ...s, archived: true } : s)),
+        { id, label, archived: !makeActive },
+      ];
+      await upsertItem(`g#${gId}#meta`, 'semesters', { list: nextList });
+      if (makeActive) {
+        await upsertItem(`g#${gId}#meta`, 'activeSemesterId', { id });
+        const gm = (await getItem('groups', gId)) || { id: gId, name: gId };
+        await upsertItem('groups', gId, { ...gm, semesterLabel: label });
+      }
+      return respond(200, { semesters: nextList, activeSemesterId: makeActive ? id : undefined });
+    }
+    if (action === 'semester.setActive') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const id = String(body.id || '').trim();
+      const existingMeta = await getItem(`g#${gId}#meta`, 'semesters');
+      const curList =
+        existingMeta && Array.isArray(existingMeta.list) && existingMeta.list.length > 0
+          ? existingMeta.list
+          : DEFAULT_SEMESTERS;
+      const target = curList.find((s) => s.id === id);
+      if (!target) return respond(404, { error: 'Семестр не найден.' });
+      const nextList = curList.map((s) => ({ ...s, archived: s.id !== id }));
+      await upsertItem(`g#${gId}#meta`, 'semesters', { list: nextList });
+      await upsertItem(`g#${gId}#meta`, 'activeSemesterId', { id });
+      const gm = (await getItem('groups', gId)) || { id: gId, name: gId };
+      await upsertItem('groups', gId, { ...gm, semesterLabel: target.label });
+      return respond(200, { semesters: nextList, activeSemesterId: id });
     }
 
     // --- GROUP META ---
@@ -1014,10 +1329,12 @@ async function handleRequest(event, context, meta) {
           label: String(raw.label || 'Оценка').trim() || 'Оценка',
           date: String(raw.date || existing.date),
           weight: Number(raw.weight ?? existing.weight ?? 1) || 1,
+          semesterId: String(raw.semesterId || existing.semesterId || '2026-fall'),
         };
         await upsertItem(`g#${gId}#grades`, id, saved);
         return respond(200, { item: saved });
       }
+      const activeSemMeta = await getItem(`g#${gId}#meta`, 'activeSemesterId');
       const id = uid('gr');
       const saved = {
         ...raw,
@@ -1025,6 +1342,7 @@ async function handleRequest(event, context, meta) {
         value: val,
         label: String(raw.label || 'Оценка').trim() || 'Оценка',
         weight: Number(raw.weight ?? 1) || 1,
+        semesterId: String(raw.semesterId || (activeSemMeta && activeSemMeta.id) || '2027-spring'),
       };
       await upsertItem(`g#${gId}#grades`, id, saved);
       return respond(200, { item: saved });
@@ -1040,9 +1358,10 @@ async function handleRequest(event, context, meta) {
       if (!config || !Array.isArray(config.sources) || config.sources.length === 0) {
         return respond(400, { error: 'Google Таблицы для синхронизации оценок не настроены.' });
       }
-      const [groupUsers, gradeItems] = await Promise.all([
+      const [groupUsers, gradeItems, debtItems] = await Promise.all([
         listUsersByGroup(gId),
         listItemsByPk(`g#${gId}#grades`),
+        listItemsByPk(`g#${gId}#debts`),
       ]);
       try {
         const result = await syncGroupGradesFromSheets({
@@ -1050,6 +1369,7 @@ async function handleRequest(event, context, meta) {
           config,
           users: groupUsers,
           existingGrades: gradeItems.map((x) => x.data),
+          existingDebts: debtItems.map((x) => x.data),
           upsertItem,
           deleteItem,
         });
@@ -1064,6 +1384,7 @@ async function handleRequest(event, context, meta) {
     // --- ATTENDANCE ---
     if (action === 'attendance.addSession') {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const activeSemMeta = await getItem(`g#${gId}#meta`, 'activeSemesterId');
       const id = uid('att');
       const saved = {
         id,
@@ -1071,6 +1392,7 @@ async function handleRequest(event, context, meta) {
         pairNumber: Number(body.pairNumber),
         subjectId: body.subjectId,
         topic: body.topic || undefined,
+        semesterId: String(body.semesterId || (activeSemMeta && activeSemMeta.id) || '2027-spring'),
       };
       await upsertItem(`g#${gId}#attSessions`, id, saved);
       return respond(200, { item: saved });
@@ -1271,6 +1593,8 @@ async function handleRequest(event, context, meta) {
         createdBy: user.full_name,
         createdById: user.id,
         closed: false,
+        allowMultiple: Boolean(body.allowMultiple),
+        anonymous: Boolean(body.anonymous),
         options: options.map((text) => ({ id: uid('opt'), text, voterIds: [] })),
       };
       await upsertItem(`g#${gId}#polls`, id, saved);
@@ -1291,7 +1615,14 @@ async function handleRequest(event, context, meta) {
         console.error('Telegram poll notify failed:', tgErr && tgErr.message);
       }
 
-      return respond(200, { item: saved });
+      const clientPoll = saved.anonymous
+        ? {
+            ...saved,
+            myOptionIds: [],
+            options: saved.options.map((o) => ({ id: o.id, text: o.text, voterIds: [], voteCount: 0 })),
+          }
+        : saved;
+      return respond(200, { item: clientPoll });
     }
     if (action === 'poll.vote') {
       const pollId = String(body.pollId || '');
@@ -1301,12 +1632,37 @@ async function handleRequest(event, context, meta) {
       const updated = {
         ...poll,
         options: poll.options.map((opt) => {
-          const filtered = (opt.voterIds || []).filter((id) => id !== user.id);
-          return opt.id === optionId ? { ...opt, voterIds: [...filtered, user.id] } : { ...opt, voterIds: filtered };
+          const prevVoters = Array.isArray(opt.voterIds) ? opt.voterIds : [];
+          if (poll.allowMultiple) {
+            if (opt.id !== optionId) return { ...opt, voterIds: prevVoters };
+            const has = prevVoters.includes(user.id);
+            return {
+              ...opt,
+              voterIds: has ? prevVoters.filter((id) => id !== user.id) : [...prevVoters, user.id],
+            };
+          }
+          const filtered = prevVoters.filter((id) => id !== user.id);
+          return opt.id === optionId
+            ? { ...opt, voterIds: [...filtered, user.id] }
+            : { ...opt, voterIds: filtered };
         }),
       };
       await upsertItem(`g#${gId}#polls`, pollId, updated);
-      return respond(200, { item: updated });
+      const clientPoll = updated.anonymous
+        ? {
+            ...updated,
+            myOptionIds: updated.options
+              .filter((o) => o.voterIds.includes(user.id))
+              .map((o) => o.id),
+            options: updated.options.map((o) => ({
+              id: o.id,
+              text: o.text,
+              voterIds: [],
+              voteCount: o.voterIds.length,
+            })),
+          }
+        : updated;
+      return respond(200, { item: clientPoll });
     }
     if (action === 'poll.toggleClosed') {
       const pollId = String(body.pollId || '');
@@ -1317,7 +1673,21 @@ async function handleRequest(event, context, meta) {
       }
       const updated = { ...poll, closed: !poll.closed };
       await upsertItem(`g#${gId}#polls`, pollId, updated);
-      return respond(200, { item: updated });
+      const clientPoll = updated.anonymous
+        ? {
+            ...updated,
+            myOptionIds: updated.options
+              .filter((o) => Array.isArray(o.voterIds) && o.voterIds.includes(user.id))
+              .map((o) => o.id),
+            options: updated.options.map((o) => ({
+              id: o.id,
+              text: o.text,
+              voterIds: [],
+              voteCount: Array.isArray(o.voterIds) ? o.voterIds.length : 0,
+            })),
+          }
+        : updated;
+      return respond(200, { item: clientPoll });
     }
     if (action === 'poll.delete') {
       const pollId = String(body.pollId || '');
@@ -1330,6 +1700,148 @@ async function handleRequest(event, context, meta) {
       return respond(200, { ok: true });
     }
 
+    // --- SESSION EXAMS ---
+    if (action === 'exam.add' || action === 'exam.update') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const raw = body.exam || {};
+      const subjectId = String(raw.subjectId || '').trim();
+      if (!subjectId) return respond(400, { error: 'Выберите предмет.' });
+      const id = action === 'exam.update' ? String(raw.id || '').trim() : uid('exm');
+      if (!id) return respond(400, { error: 'Не указана запись.' });
+      const saved = {
+        id,
+        subjectId,
+        type: ['exam', 'diff_credit', 'credit'].includes(raw.type) ? raw.type : 'exam',
+        date: String(raw.date || '').trim(),
+        time: String(raw.time || '09:00').trim(),
+        room: String(raw.room || '').trim(),
+        teacher: String(raw.teacher || '').trim(),
+        consultation: String(raw.consultation || '').trim() || undefined,
+        ticketsUrl: String(raw.ticketsUrl || '').trim() || undefined,
+        note: String(raw.note || '').trim() || undefined,
+      };
+      await upsertItem(`g#${gId}#sessionExams`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'exam.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#sessionExams`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+    if (action === 'exam.setStatus') {
+      const examId = String(body.examId || '').trim();
+      const status = String(body.status || 'pending');
+      if (!examId || !['pending', 'admitted', 'passed', 'retake'].includes(status)) {
+        return respond(400, { error: 'Недопустимый статус.' });
+      }
+      const prev = (await getItem(`u#${user.id}`, 'examStatuses')) || {};
+      const updated = { ...prev, [examId]: status };
+      await upsertItem(`u#${user.id}`, 'examStatuses', updated);
+      return respond(200, { examStatuses: updated });
+    }
+
+    // --- DEBTS ---
+    if (action === 'debt.add') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const raw = body.debt || {};
+      if (!raw.studentId || !raw.subjectId || !String(raw.label || '').trim()) {
+        return respond(400, { error: 'Укажите студента, предмет и название долга.' });
+      }
+      const activeSemMeta = await getItem(`g#${gId}#meta`, 'activeSemesterId');
+      const id = uid('debt');
+      const saved = {
+        id,
+        studentId: String(raw.studentId),
+        subjectId: String(raw.subjectId),
+        label: String(raw.label).trim(),
+        note: String(raw.note || '').trim() || undefined,
+        semesterId: String(raw.semesterId || (activeSemMeta && activeSemMeta.id) || '2026-fall'),
+        resolved: false,
+        source: 'manual',
+      };
+      await upsertItem(`g#${gId}#debts`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'debt.toggleDone') {
+      const id = String(body.id || '').trim();
+      const item = await getItem(`g#${gId}#debts`, id);
+      if (!item) return respond(404, { error: 'Долг не найден.' });
+      if (item.studentId !== user.id && !isManager) {
+        return respond(403, { error: 'Недостаточно прав.' });
+      }
+      const updated = { ...item, resolved: !item.resolved };
+      await upsertItem(`g#${gId}#debts`, id, updated);
+      return respond(200, { item: updated });
+    }
+    if (action === 'debt.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#debts`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+
+    // --- COURSEWORK / PROJECT TOPICS ---
+    if (action === 'topic.add') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      const raw = body.topic || {};
+      const title = String(raw.title || '').trim();
+      const subjectId = String(raw.subjectId || '').trim();
+      if (!subjectId || title.length < 3) {
+        return respond(400, { error: 'Укажите предмет и название темы.' });
+      }
+      const id = uid('top');
+      const saved = {
+        id,
+        subjectId,
+        category: String(raw.category || 'Курсовая').trim(),
+        title,
+        description: String(raw.description || '').trim() || undefined,
+        claimedById: null,
+        claimedByName: null,
+      };
+      await upsertItem(`g#${gId}#courseTopics`, id, saved);
+      return respond(200, { item: saved });
+    }
+    if (action === 'topic.claim') {
+      const id = String(body.id || '').trim();
+      const item = await getItem(`g#${gId}#courseTopics`, id);
+      if (!item) return respond(404, { error: 'Тема не найдена.' });
+      if (item.claimedById && item.claimedById !== user.id) {
+        return respond(409, { error: `Тему уже занял(а): ${item.claimedByName}.` });
+      }
+      const all = await listItemsByPk(`g#${gId}#courseTopics`);
+      const alreadyMine = all.find(
+        (x) =>
+          x.data.id !== id &&
+          x.data.subjectId === item.subjectId &&
+          x.data.category === item.category &&
+          x.data.claimedById === user.id
+      );
+      if (alreadyMine && !isManager) {
+        return respond(409, {
+          error: `Вы уже заняли тему «${alreadyMine.data.title}». Сначала освободите её.`,
+        });
+      }
+      const updated = { ...item, claimedById: user.id, claimedByName: user.full_name };
+      await upsertItem(`g#${gId}#courseTopics`, id, updated);
+      return respond(200, { item: updated });
+    }
+    if (action === 'topic.release') {
+      const id = String(body.id || '').trim();
+      const item = await getItem(`g#${gId}#courseTopics`, id);
+      if (!item) return respond(404, { error: 'Тема не найдена.' });
+      if (item.claimedById !== user.id && !isManager) {
+        return respond(403, { error: 'Недостаточно прав.' });
+      }
+      const updated = { ...item, claimedById: null, claimedByName: null };
+      await upsertItem(`g#${gId}#courseTopics`, id, updated);
+      return respond(200, { item: updated });
+    }
+    if (action === 'topic.delete') {
+      if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
+      await deleteItem(`g#${gId}#courseTopics`, String(body.id || ''));
+      return respond(200, { ok: true });
+    }
+
     return respond(400, { error: `Неизвестное действие: ${action}` });
   } catch (err) {
     console.error('API Error:', err);
@@ -1337,7 +1849,88 @@ async function handleRequest(event, context, meta) {
   }
 }
 
+async function runScheduledJobs(context) {
+  await ensureInitialized(context);
+  const groups = await listItemsByPk('groups');
+  const results = [];
+  for (const g of groups) {
+    const gId = g.data && g.data.id;
+    if (!gId) continue;
+    const summary = { gId };
+    try {
+      const gradeSheets = await getItem(`g#${gId}#meta`, 'gradeSheets');
+      if (gradeSheets && Array.isArray(gradeSheets.sources) && gradeSheets.sources.length > 0) {
+        const [users, grades, debts] = await Promise.all([
+          listUsersByGroup(gId),
+          listItemsByPk(`g#${gId}#grades`),
+          listItemsByPk(`g#${gId}#debts`),
+        ]);
+        const syncRes = await syncGroupGradesFromSheets({
+          gId,
+          config: gradeSheets,
+          users,
+          existingGrades: grades.map((x) => x.data),
+          existingDebts: debts.map((x) => x.data),
+          upsertItem,
+          deleteItem,
+        });
+        summary.sheets = { upserted: syncRes.upserted, debtsSynced: syncRes.debtsSynced };
+        if (syncRes.upserted > 0 || syncRes.debtsSynced > 0 || syncRes.removedDuplicates > 0) {
+          await touchGroup(gId);
+        }
+      }
+    } catch (err) {
+      summary.sheetsError = err && err.message;
+    }
+
+    try {
+      const tg = g.data.telegramConfig;
+      if (tg && tg.notifyMorningDigest && tg.chatId && isTelegramConfigured()) {
+        const [subjects, schedule, homework, bellSlots] = await Promise.all([
+          listItemsByPk(`g#${gId}#subjects`),
+          listItemsByPk(`g#${gId}#schedule`),
+          listItemsByPk(`g#${gId}#homework`),
+          getItem(`g#${gId}#meta`, 'bellSlots'),
+        ]);
+        const html = buildMorningDigestHtml({
+          groupId: gId,
+          parityReferenceDate: g.data.parityReferenceDate || '2026-08-31',
+          schedule: schedule.map((x) => x.data),
+          subjects: subjects.map((x) => x.data),
+          homework: homework.map((x) => x.data),
+          bellSlots: Array.isArray(bellSlots) ? bellSlots : [],
+        });
+        await sendTelegramMessage(tg.chatId, html);
+        summary.digestSent = true;
+      }
+    } catch (err) {
+      summary.digestError = err && err.message;
+    }
+    results.push(summary);
+  }
+  return results;
+}
+
 module.exports.handler = async function (event, context) {
+  if (
+    event &&
+    Array.isArray(event.messages) &&
+    event.messages.some(
+      (m) =>
+        m &&
+        m.event_metadata &&
+        m.event_metadata.event_type === 'yandex.cloud.events.serverless.triggers.TimerMessage'
+    )
+  ) {
+    try {
+      const results = await runScheduledJobs(context);
+      return respond(200, { ok: true, trigger: true, results });
+    } catch (err) {
+      console.error('Scheduled trigger error:', err && err.message);
+      return respond(500, { ok: false, error: 'Trigger failed' });
+    }
+  }
+
   const meta = { action: '', gId: '' };
   const res = await handleRequest(event, context, meta);
   if (

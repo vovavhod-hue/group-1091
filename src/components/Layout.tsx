@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
+  CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
@@ -23,6 +24,7 @@ import {
 } from 'lucide-react';
 import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
+import { getTelegramWebApp } from '../lib/telegram';
 import { getInitials } from '../lib/utils';
 import { RouteId } from '../types';
 import { BrandMark } from './ui';
@@ -60,7 +62,25 @@ export function Layout({ children }: { children: React.ReactNode }) {
     (hw) => !data.homeworkDoneIds.includes(hw.id)
   ).length;
   const activePollsCount = data.polls.filter((p) => !p.closed).length;
+  const myDebtsCount = (data.debts ?? []).filter(
+    (d) => d.studentId === currentUser?.id && !d.resolved
+  ).length;
   const roleMeta = currentUser ? ROLE_META[currentUser.role] : ROLE_META.student;
+
+  useEffect(() => {
+    const wa = getTelegramWebApp();
+    if (!wa?.BackButton || !wa.initData) return;
+    const onBack = () => navigate('dashboard');
+    if (route !== 'dashboard') {
+      wa.BackButton.show();
+      wa.BackButton.onClick(onBack);
+    } else {
+      wa.BackButton.hide();
+    }
+    return () => {
+      wa.BackButton?.offClick(onBack);
+    };
+  }, [route, navigate]);
 
   const studyItems: NavItem[] = [
     { id: 'dashboard', label: 'Обзор', shortLabel: 'Обзор', icon: Home },
@@ -73,6 +93,13 @@ export function Layout({ children }: { children: React.ReactNode }) {
       shortLabel: 'ДЗ',
       icon: ClipboardCheck,
       badge: pendingHomeworkCount || undefined,
+    },
+    {
+      id: 'session',
+      label: 'Сессия и долги',
+      shortLabel: 'Сессия',
+      icon: CalendarClock,
+      badge: myDebtsCount || undefined,
     },
   ];
 
@@ -90,7 +117,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   ];
 
   const mobilePrimary: NavItem[] = [studyItems[1], studyItems[2], studyItems[3], studyItems[4]];
-  const mobileExtra: NavItem[] = [studyItems[0], ...groupItems];
+  const mobileExtra: NavItem[] = [studyItems[0], studyItems[5], ...groupItems];
 
   const parityShort = currentParity === 'odd' ? 'Нечётная' : 'Чётная';
 

@@ -45,11 +45,19 @@ export function AttendancePage() {
     data,
     currentUser,
     canManage,
+    semesters,
+    viewedSemesterId,
+    setViewedSemesterId,
     addAttendanceSession,
     cycleAttendanceStatus,
     deleteAttendanceSession,
     notify,
   } = useApp();
+
+  const semesterSessions = useMemo(
+    () => data.attendanceSessions.filter((s) => (s.semesterId || '2026-fall') === viewedSemesterId),
+    [data.attendanceSessions, viewedSemesterId]
+  );
 
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [monthFilter, setMonthFilter] = useState('all');
@@ -70,20 +78,20 @@ export function AttendancePage() {
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
-    for (const s of data.attendanceSessions) set.add(getMonthKey(s.date));
+    for (const s of semesterSessions) set.add(getMonthKey(s.date));
     return Array.from(set).sort();
-  }, [data.attendanceSessions]);
+  }, [semesterSessions]);
 
   const visibleSessions = useMemo(
     () =>
-      data.attendanceSessions
+      semesterSessions
         .filter((s) => {
           if (subjectFilter !== 'all' && s.subjectId !== subjectFilter) return false;
           if (monthFilter !== 'all' && getMonthKey(s.date) !== monthFilter) return false;
           return true;
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.pairNumber - b.pairNumber),
-    [data.attendanceSessions, subjectFilter, monthFilter]
+    [semesterSessions, subjectFilter, monthFilter]
   );
 
   // Group columns by date just like the college spreadsheet (merged day header!)
@@ -225,6 +233,21 @@ export function AttendancePage() {
         subtitle="Ведомость по дням и парам с подсчётом уважительных и неуважительных часов (1 пара = 2 ч.)"
         actions={
           <>
+            <select
+              aria-label="Выбор семестра"
+              value={viewedSemesterId}
+              onChange={(e) => {
+                setViewedSemesterId(e.target.value);
+                setMonthFilter('all');
+              }}
+              className="h-9 rounded-lg border border-[#171717]/12 bg-white px-3 text-xs font-medium text-[#171717] outline-none focus:border-[#2563eb] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#ededed]"
+            >
+              {semesters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}{s.archived ? ' (архив)' : ''}
+                </option>
+              ))}
+            </select>
             <button type="button" onClick={handleExportCsv} className={btnSecondary}>
               <Download className="h-4 w-4" />
               Экспорт CSV

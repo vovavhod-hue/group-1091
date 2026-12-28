@@ -10,6 +10,7 @@ import { HomeworkPage } from './pages/HomeworkPage';
 import { MaterialsPage } from './pages/MaterialsPage';
 import { QueuePage } from './pages/QueuePage';
 import { SchedulePage } from './pages/SchedulePage';
+import { SessionPage } from './pages/SessionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UsefulPage } from './pages/UsefulPage';
 
@@ -39,6 +40,7 @@ function AppShell() {
       {route === 'grades' && <GradesPage />}
       {route === 'attendance' && <AttendancePage />}
       {route === 'homework' && <HomeworkPage />}
+      {route === 'session' && <SessionPage />}
       {route === 'queue' && <QueuePage />}
       {route === 'materials' && <MaterialsPage />}
       {route === 'useful' && <UsefulPage />}

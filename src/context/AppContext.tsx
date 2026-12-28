@@ -19,9 +19,19 @@ import {
   saveThemePreference,
 } from '../services/storage';
 import {
+  getTelegramInitData,
+  initTelegramWebApp,
+  isInsideTelegram,
+  syncTelegramColors,
+  tgHaptic,
+} from '../lib/telegram';
+import {
   Announcement,
   AttendanceSession,
   AttendanceStatus,
+  CourseTopicItem,
+  DebtItem,
+  ExamStatus,
   GradeEntry,
   GroupDataStore,
   GroupOption,
@@ -35,6 +45,8 @@ import {
   PollItem,
   RouteId,
   ScheduleEntry,
+  SemesterOption,
+  SessionExam,
   StudentRecord,
   Subject,
   ToastMessage,
@@ -49,6 +61,7 @@ const VALID_ROUTES: RouteId[] = [
   'grades',
   'attendance',
   'homework',
+  'session',
   'queue',
   'materials',
   'useful',
@@ -81,12 +94,22 @@ function emptyGroupData(groupId = DEFAULT_GROUP_ID): GroupDataStore {
     polls: [],
     teachers: [],
     buildings: [],
+    sessionExams: [],
+    examStatuses: {},
+    debts: [],
+    courseTopics: [],
+    semesters: [
+      { id: '2026-fall', label: 'V семестр · Осень 2026', archived: true },
+      { id: '2027-spring', label: 'VI семестр · Весна 2027', archived: false },
+    ],
+    activeSemesterId: '2027-spring',
     telegramConfig: {
       botUsername: '',
       chatId: '',
       notifyReplacements: true,
       notifyHomework: true,
       notifyPolls: false,
+      notifyMorningDigest: false,
     },
   };
 }
@@ -143,11 +166,36 @@ interface AppContextValue {
   promptInstallPwa: () => Promise<void>;
   // Auth
   login: (email: string, password: string) => Promise<AuthResult>;
+  loginWithTelegram: () => Promise<AuthResult>;
   register: (input: RegisterInput) => Promise<AuthResult>;
   verifyEmail: (email: string, code: string) => Promise<AuthResult>;
   resendVerificationCode: (email: string) => Promise<AuthResult>;
+  requestPasswordReset: (email: string) => Promise<AuthResult>;
+  confirmPasswordReset: (email: string, code: string, newPassword: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
   updateProfileName: (name: string) => Promise<void>;
+  updateProfileSubgroup: (subgroup: 1 | 2) => Promise<void>;
+  linkTelegram: () => Promise<AuthResult>;
+  unlinkTelegram: () => Promise<void>;
+  // Semesters
+  viewedSemesterId: string;
+  setViewedSemesterId: (id: string) => void;
+  semesters: SemesterOption[];
+  activeSemesterId: string;
+  createSemester: (label: string, setActive?: boolean) => Promise<void>;
+  setActiveSemester: (id: string) => Promise<void>;
+  // Session, debts, coursework topics
+  addExam: (exam: Omit<SessionExam, 'id'>) => Promise<void>;
+  updateExam: (exam: SessionExam) => Promise<void>;
+  deleteExam: (id: string) => Promise<void>;
+  setExamStatus: (examId: string, status: ExamStatus) => Promise<void>;
+  addDebt: (debt: Omit<DebtItem, 'id' | 'resolved' | 'source'>) => Promise<void>;
+  toggleDebtDone: (id: string) => Promise<void>;
+  deleteDebt: (id: string) => Promise<void>;
+  addCourseTopic: (topic: Omit<CourseTopicItem, 'id' | 'claimedById' | 'claimedByName'>) => Promise<void>;
+  claimCourseTopic: (id: string) => Promise<void>;
+  releaseCourseTopic: (id: string) => Promise<void>;
+  deleteCourseTopic: (id: string) => Promise<void>;
   // Admin actions
   updateMemberRole: (userId: string, role: UserRole) => Promise<void>;
   updateMemberName: (userId: string, name: string) => Promise<void>;
@@ -195,7 +243,12 @@ interface AppContextValue {
   addMaterial: (item: Omit<MaterialItem, 'id' | 'addedAt' | 'addedBy' | 'addedById'>) => Promise<void>;
   deleteMaterial: (id: string) => Promise<void>;
   // Polls
-  createPoll: (question: string, options: string[], description?: string) => Promise<void>;
+  createPoll: (
+    question: string,
+    options: string[],
+    description?: string,
+    opts?: { allowMultiple?: boolean; anonymous?: boolean }
+  ) => Promise<void>;
   votePoll: (pollId: string, optionId: string) => Promise<void>;
   togglePollClosed: (pollId: string) => Promise<void>;
   deletePoll: (pollId: string) => Promise<void>;
@@ -203,6 +256,7 @@ interface AppContextValue {
   updateSemesterLabel: (label: string) => Promise<void>;
   updateTelegramConfig: (cfg: GroupDataStore['telegramConfig']) => Promise<void>;
   sendTelegramTest: (chatId?: string) => Promise<AuthResult>;
+  sendTelegramDigest: (chatId?: string) => Promise<AuthResult>;
   exportData: () => void;
 }
 
@@ -217,6 +271,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [groups, setGroups] = useState<GroupOption[]>(AVAILABLE_GROUPS);
   const [data, setData] = useState<GroupDataStore>(() => emptyGroupData(DEFAULT_GROUP_ID));
+  const [viewedSemesterId, setViewedSemesterId] = useState<string>('2027-spring');
+  const [semesterInitialized, setSemesterInitialized] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isPwaInstalled, setIsPwaInstalled] = useState(false);
@@ -231,10 +287,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [data.parityReferenceDate]
   );
 
+  const semesters: SemesterOption[] = useMemo(
+    () =>
+      data.semesters && data.semesters.length > 0
+        ? data.semesters
+        : [
+            { id: '2026-fall', label: 'V семестр · Осень 2026', archived: true },
+            { id: '2027-spring', label: 'VI семестр · Весна 2027', archived: false },
+          ],
+    [data.semesters]
+  );
+  const activeSemesterId = data.activeSemesterId || '2027-spring';
+
+  useEffect(() => {
+    if (!semesterInitialized && data.activeSemesterId) {
+      setViewedSemesterId(data.activeSemesterId);
+      setSemesterInitialized(true);
+    }
+  }, [data.activeSemesterId, semesterInitialized]);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     saveThemePreference(theme);
+    syncTelegramColors(theme);
   }, [theme]);
+
+  useEffect(() => {
+    initTelegramWebApp((scheme) => {
+      setTheme(scheme);
+    });
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => setRoute(parseHashRoute());
@@ -530,6 +612,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         loadFromYandex().finally(() => {
           if (mounted) setAuthLoading(false);
         });
+      } else if (isInsideTelegram()) {
+        ycPost<YcStatePayload>('auth.telegram', { initData: getTelegramInitData() }, false)
+          .then((res) => {
+            if (!mounted) return;
+            if (res.ok && res.data?.token) {
+              setYcToken(res.data.token);
+              lastRevRef.current = Number(res.data.rev ?? 0);
+              setCurrentUser(res.data.user);
+              setData(res.data.data);
+              saveOfflineSnapshot(res.data.data);
+            }
+          })
+          .finally(() => {
+            if (mounted) setAuthLoading(false);
+          });
       } else {
         setAuthLoading(false);
       }
@@ -766,6 +863,311 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setData(emptyGroupData(DEFAULT_GROUP_ID));
     notify('Вы вышли из аккаунта', 'info');
   }, [notify]);
+
+  const loginWithTelegram = useCallback(async (): Promise<AuthResult> => {
+    if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно только на Yandex Cloud.' };
+    const initData = getTelegramInitData();
+    if (!initData) return { ok: false, error: 'Откройте портал через Telegram-бота.' };
+    const res = await ycPost<YcStatePayload & { notLinked?: boolean }>(
+      'auth.telegram',
+      { initData },
+      false
+    );
+    if (!res.ok || !res.data?.token) {
+      return { ok: false, error: res.error || 'Не удалось войти через Telegram.' };
+    }
+    setYcToken(res.data.token);
+    lastRevRef.current = Number(res.data.rev ?? 0);
+    setCurrentUser(res.data.user);
+    setData(res.data.data);
+    saveOfflineSnapshot(res.data.data);
+    tgHaptic('success');
+    notify('Вы вошли через Telegram');
+    return { ok: true };
+  }, [notify]);
+
+  const requestPasswordReset = useCallback(async (email: string): Promise<AuthResult> => {
+    if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно только на Yandex Cloud.' };
+    const res = await ycPost<{ ok: boolean; cooldownSeconds?: number }>(
+      'auth.requestPasswordReset',
+      { email: email.trim().toLowerCase() },
+      false
+    );
+    if (!res.ok) return { ok: false, error: res.error || 'Не удалось отправить код.' };
+    return { ok: true, cooldownSeconds: res.data?.cooldownSeconds ?? 60 };
+  }, []);
+
+  const confirmPasswordReset = useCallback(
+    async (email: string, code: string, newPassword: string): Promise<AuthResult> => {
+      if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно только на Yandex Cloud.' };
+      const res = await ycPost<{ ok: boolean }>(
+        'auth.confirmPasswordReset',
+        { email: email.trim().toLowerCase(), code, newPassword },
+        false
+      );
+      if (!res.ok) return { ok: false, error: res.error || 'Не удалось сменить пароль.' };
+      notify('Пароль обновлён — теперь войдите с новым паролем');
+      return { ok: true };
+    },
+    [notify]
+  );
+
+  const updateProfileSubgroup = useCallback(
+    async (subgroup: 1 | 2) => {
+      if (!currentUser) return;
+      if (IS_YANDEX_BACKEND) {
+        const res = await ycPost('profile.update', { subgroup });
+        if (!res.ok) return handleDbError(res.error);
+      } else {
+        const { error } = await supabase
+          .from('profiles')
+          .update({ subgroup })
+          .eq('id', currentUser.id);
+        if (error) return handleDbError(error);
+      }
+      setCurrentUser((prev) => (prev ? { ...prev, subgroup } : prev));
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.map((s) => (s.id === currentUser.id ? { ...s, subgroup } : s)),
+      }));
+      tgHaptic('light');
+      notify(`Подгруппа сохранена: ${subgroup} п/г`);
+    },
+    [currentUser, handleDbError, notify]
+  );
+
+  const linkTelegram = useCallback(async (): Promise<AuthResult> => {
+    if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно только на Yandex Cloud.' };
+    const initData = getTelegramInitData();
+    if (!initData) {
+      return { ok: false, error: 'Откройте портал из Telegram-бота, чтобы привязать аккаунт.' };
+    }
+    const res = await ycPost<{ ok: boolean; username?: string }>('telegram.link', { initData });
+    if (!res.ok) return { ok: false, error: res.error || 'Не удалось привязать Telegram.' };
+    setCurrentUser((prev) =>
+      prev ? { ...prev, telegramLinked: true, telegramUsername: res.data?.username } : prev
+    );
+    tgHaptic('success');
+    notify('Telegram успешно привязан — в следующий раз вход будет без пароля');
+    return { ok: true };
+  }, [notify]);
+
+  const unlinkTelegram = useCallback(async () => {
+    if (!IS_YANDEX_BACKEND) return;
+    const res = await ycPost('telegram.unlink', {});
+    if (!res.ok) return handleDbError(res.error);
+    setCurrentUser((prev) =>
+      prev ? { ...prev, telegramLinked: false, telegramUsername: undefined } : prev
+    );
+    notify('Telegram отвязан', 'info');
+  }, [handleDbError, notify]);
+
+  const createSemester = useCallback(
+    async (label: string, setActive = true) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ semesters: SemesterOption[]; activeSemesterId?: string }>(
+        'semester.create',
+        { label, setActive }
+      );
+      if (!res.ok || !res.data) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        semesters: res.data!.semesters,
+        activeSemesterId: res.data!.activeSemesterId ?? prev.activeSemesterId,
+        semesterLabel: setActive ? label.trim() : prev.semesterLabel,
+      }));
+      if (res.data.activeSemesterId) setViewedSemesterId(res.data.activeSemesterId);
+      notify(`Создан семестр: ${label}`);
+    },
+    [handleDbError, notify]
+  );
+
+  const setActiveSemester = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ semesters: SemesterOption[]; activeSemesterId: string }>(
+        'semester.setActive',
+        { id }
+      );
+      if (!res.ok || !res.data) return handleDbError(res.error);
+      const target = res.data.semesters.find((s) => s.id === id);
+      setData((prev) => ({
+        ...prev,
+        semesters: res.data!.semesters,
+        activeSemesterId: res.data!.activeSemesterId,
+        semesterLabel: target?.label ?? prev.semesterLabel,
+      }));
+      setViewedSemesterId(id);
+      notify(`Активный семестр: ${target?.label ?? id}`);
+    },
+    [handleDbError, notify]
+  );
+
+  const addExam = useCallback(
+    async (exam: Omit<SessionExam, 'id'>) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: SessionExam }>('exam.add', { exam });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        sessionExams: [...(prev.sessionExams ?? []), res.data!.item].sort((a, b) =>
+          (a.date || '9999').localeCompare(b.date || '9999')
+        ),
+      }));
+      notify('Экзамен / зачёт добавлен');
+    },
+    [handleDbError, notify]
+  );
+
+  const updateExam = useCallback(
+    async (exam: SessionExam) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: SessionExam }>('exam.update', { exam });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        sessionExams: (prev.sessionExams ?? [])
+          .map((e) => (e.id === exam.id ? res.data!.item : e))
+          .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999')),
+      }));
+      notify('Запись обновлена');
+    },
+    [handleDbError, notify]
+  );
+
+  const deleteExam = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost('exam.delete', { id });
+      if (!res.ok) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        sessionExams: (prev.sessionExams ?? []).filter((e) => e.id !== id),
+      }));
+      notify('Запись удалена', 'info');
+    },
+    [handleDbError, notify]
+  );
+
+  const setExamStatus = useCallback(
+    async (examId: string, status: ExamStatus) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ examStatuses: Record<string, ExamStatus> }>('exam.setStatus', {
+        examId,
+        status,
+      });
+      if (!res.ok || !res.data) return handleDbError(res.error);
+      setData((prev) => ({ ...prev, examStatuses: res.data!.examStatuses }));
+      tgHaptic('light');
+    },
+    [handleDbError]
+  );
+
+  const addDebt = useCallback(
+    async (debt: Omit<DebtItem, 'id' | 'resolved' | 'source'>) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: DebtItem }>('debt.add', {
+        debt: { ...debt, semesterId: debt.semesterId || viewedSemesterId },
+      });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({ ...prev, debts: [res.data!.item, ...(prev.debts ?? [])] }));
+      notify('Долг добавлен');
+    },
+    [handleDbError, notify, viewedSemesterId]
+  );
+
+  const toggleDebtDone = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: DebtItem }>('debt.toggleDone', { id });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        debts: (prev.debts ?? []).map((d) => (d.id === id ? res.data!.item : d)),
+      }));
+      tgHaptic('success');
+    },
+    [handleDbError]
+  );
+
+  const deleteDebt = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost('debt.delete', { id });
+      if (!res.ok) return handleDbError(res.error);
+      setData((prev) => ({ ...prev, debts: (prev.debts ?? []).filter((d) => d.id !== id) }));
+      notify('Запись удалена', 'info');
+    },
+    [handleDbError, notify]
+  );
+
+  const addCourseTopic = useCallback(
+    async (topic: Omit<CourseTopicItem, 'id' | 'claimedById' | 'claimedByName'>) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: CourseTopicItem }>('topic.add', { topic });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({ ...prev, courseTopics: [...(prev.courseTopics ?? []), res.data!.item] }));
+      notify('Тема добавлена');
+    },
+    [handleDbError, notify]
+  );
+
+  const claimCourseTopic = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: CourseTopicItem }>('topic.claim', { id });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        courseTopics: (prev.courseTopics ?? []).map((t) => (t.id === id ? res.data!.item : t)),
+      }));
+      tgHaptic('success');
+      notify('Тема закреплена за вами');
+    },
+    [handleDbError, notify]
+  );
+
+  const releaseCourseTopic = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost<{ item: CourseTopicItem }>('topic.release', { id });
+      if (!res.ok || !res.data?.item) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        courseTopics: (prev.courseTopics ?? []).map((t) => (t.id === id ? res.data!.item : t)),
+      }));
+      notify('Тема освобождена', 'info');
+    },
+    [handleDbError, notify]
+  );
+
+  const deleteCourseTopic = useCallback(
+    async (id: string) => {
+      if (!IS_YANDEX_BACKEND) return;
+      const res = await ycPost('topic.delete', { id });
+      if (!res.ok) return handleDbError(res.error);
+      setData((prev) => ({
+        ...prev,
+        courseTopics: (prev.courseTopics ?? []).filter((t) => t.id !== id),
+      }));
+      notify('Тема удалена', 'info');
+    },
+    [handleDbError, notify]
+  );
+
+  const sendTelegramDigest = useCallback(
+    async (chatId?: string): Promise<AuthResult> => {
+      if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно на Yandex Cloud.' };
+      const res = await ycPost<{ ok: boolean }>('telegram.sendDigest', { chatId });
+      if (!res.ok) {
+        notify(res.error || 'Не удалось отправить сводку', 'error');
+        return { ok: false, error: res.error };
+      }
+      notify('Утренняя сводка отправлена в Telegram');
+      return { ok: true };
+    },
+    [notify]
+  );
 
   const updateProfileName = useCallback(
     async (name: string) => {
@@ -1108,10 +1510,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // =========================================================================
   const addGrade = useCallback(
     async (grade: Omit<GradeEntry, 'id'>) => {
+      const payload = { ...grade, semesterId: grade.semesterId || viewedSemesterId };
       if (IS_YANDEX_BACKEND) {
-        const res = await ycPost<{ item: GradeEntry }>('grade.add', { grade });
+        const res = await ycPost<{ item: GradeEntry }>('grade.add', { grade: payload });
         if (!res.ok || !res.data?.item) return handleDbError(res.error);
         setData((prev) => ({ ...prev, grades: [...prev.grades, res.data!.item] }));
+        tgHaptic('light');
         notify(`Оценка «${grade.value}» выставлена`);
         return;
       }
@@ -1133,7 +1537,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }));
       notify(`Оценка «${grade.value}» выставлена`);
     },
-    [data.groupId, handleDbError, notify]
+    [data.groupId, handleDbError, notify, viewedSemesterId]
   );
 
   const updateGrade = useCallback(
@@ -1213,7 +1617,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addAttendanceSession = useCallback(
     async (date: string, pairNumber: number, subjectId: string, topic?: string) => {
       if (IS_YANDEX_BACKEND) {
-        const res = await ycPost<{ item: AttendanceSession }>('attendance.addSession', { date, pairNumber, subjectId, topic });
+        const res = await ycPost<{ item: AttendanceSession }>('attendance.addSession', {
+          date,
+          pairNumber,
+          subjectId,
+          topic,
+          semesterId: viewedSemesterId,
+        });
         if (!res.ok || !res.data?.item) return handleDbError(res.error);
         const item = res.data.item;
         setData((prev) => ({ ...prev, attendanceSessions: [...prev.attendanceSessions, item] }));
@@ -1241,7 +1651,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       notify('Пара добавлена в посещаемость');
     },
-    [data.groupId, data.students, handleDbError, notify]
+    [data.groupId, data.students, handleDbError, notify, viewedSemesterId]
   );
 
   const cycleAttendanceStatus = useCallback(
@@ -1558,13 +1968,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // POLLS
   // =========================================================================
   const createPoll = useCallback(
-    async (question: string, options: string[], description?: string) => {
+    async (
+      question: string,
+      options: string[],
+      description?: string,
+      opts?: { allowMultiple?: boolean; anonymous?: boolean }
+    ) => {
       if (!currentUser) return;
       const cleanOpts = options.map((o) => o.trim()).filter(Boolean);
       if (question.trim().length < 3 || cleanOpts.length < 2) return;
 
       if (IS_YANDEX_BACKEND) {
-        const res = await ycPost<{ item: PollItem }>('poll.create', { question, options: cleanOpts, description });
+        const res = await ycPost<{ item: PollItem }>('poll.create', {
+          question,
+          options: cleanOpts,
+          description,
+          allowMultiple: Boolean(opts?.allowMultiple),
+          anonymous: Boolean(opts?.anonymous),
+        });
         if (!res.ok || !res.data?.item) return handleDbError(res.error);
         setData((prev) => ({ ...prev, polls: [res.data!.item, ...prev.polls] }));
         notify('Опрос создан');
@@ -1720,7 +2141,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     route, navigate, theme, toggleTheme, authLoading, dataLoading, isOfflineFallback,
     currentUser, groups, data, currentParity, isAdmin, canManage, toasts, dismissToast,
     notify, refreshData, canInstallPwa: Boolean(deferredPrompt), isPwaInstalled, promptInstallPwa,
-    login, register, verifyEmail, resendVerificationCode, logout, updateProfileName,
+    login, loginWithTelegram, register, verifyEmail, resendVerificationCode,
+    requestPasswordReset, confirmPasswordReset, logout, updateProfileName, updateProfileSubgroup,
+    linkTelegram, unlinkTelegram,
+    viewedSemesterId, setViewedSemesterId, semesters, activeSemesterId, createSemester, setActiveSemester,
+    addExam, updateExam, deleteExam, setExamStatus,
+    addDebt, toggleDebtDone, deleteDebt,
+    addCourseTopic, claimCourseTopic, releaseCourseTopic, deleteCourseTopic,
     updateMemberRole, updateMemberName, deleteMember, addGroup,
     addSubject, updateSubject, deleteSubject,
     syncPolytechSchedule,
@@ -1730,7 +2157,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addHomework, deleteHomework, toggleHomeworkDone,
     addLabTopic, deleteLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
     addMaterial, deleteMaterial, createPoll, votePoll, togglePollClosed, deletePoll,
-    updateSemesterLabel, updateTelegramConfig, sendTelegramTest, exportData,
+    updateSemesterLabel, updateTelegramConfig, sendTelegramTest, sendTelegramDigest, exportData,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

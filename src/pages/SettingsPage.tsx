@@ -18,12 +18,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CONTROL_TYPE_LABELS, ROLE_META, SUBJECT_COLORS } from '../config/groups';
+import { ATTENDANCE_META, CONTROL_TYPE_LABELS, ROLE_META, SUBJECT_COLORS } from '../config/groups';
 import { useApp } from '../context/AppContext';
 import { SUPABASE_URL } from '../lib/supabase';
+import { isInsideTelegram } from '../lib/telegram';
 import { IS_YANDEX_BACKEND, YANDEX_API_URL, ycGet } from '../lib/ycApi';
-import { getInitials } from '../lib/utils';
-import { Subject, UserRole } from '../types';
+import { calcAverage, getInitials } from '../lib/utils';
+import { AttendanceStatus, Subject, UserRole } from '../types';
 import {
   Badge,
   btnDanger,
@@ -43,6 +44,14 @@ export function SettingsPage() {
     isAdmin,
     canManage,
     updateProfileName,
+    updateProfileSubgroup,
+    linkTelegram,
+    unlinkTelegram,
+    semesters,
+    activeSemesterId,
+    viewedSemesterId,
+    createSemester,
+    setActiveSemester,
     updateMemberRole,
     updateMemberName,
     deleteMember,
@@ -54,7 +63,9 @@ export function SettingsPage() {
     setParityReferenceDate,
     updateTelegramConfig,
     sendTelegramTest,
+    sendTelegramDigest,
     exportData,
+    notify,
     refreshData,
     logout,
     canInstallPwa,
@@ -70,6 +81,72 @@ export function SettingsPage() {
     data.telegramConfigured ?? null
   );
   const [tgTesting, setTgTesting] = useState(false);
+  const [tgDigestSending, setTgDigestSending] = useState(false);
+  const [newSemLabel, setNewSemLabel] = useState('');
+  const inTelegram = isInsideTelegram();
+
+  const handleExportCuratorReport = () => {
+    const semGrades = data.grades.filter((g) => (g.semesterId || '2026-fall') === viewedSemesterId);
+    const semSessions = data.attendanceSessions.filter(
+      (s) => (s.semesterId || '2026-fall') === viewedSemesterId
+    );
+    const header = [
+      '№',
+      'ФИО',
+      'Подгруппа',
+      'Ср. балл',
+      'Оценок',
+      ...data.subjects.map((s) => `${s.shortName} (ср.)`),
+      'Уваж (ч)',
+      'Неув (ч)',
+      'Всего пропущено (ч)',
+      'Явка (%)',
+    ];
+    const lines = [header];
+    data.students.forEach((stu, idx) => {
+      const stuGrades = semGrades.filter((g) => g.studentId === stu.id);
+      const overall = calcAverage(stuGrades);
+      let exc = 0;
+      let unexc = 0;
+      let present = 0;
+      for (const ses of semSessions) {
+        const st: AttendanceStatus = data.attendanceRecords[`${ses.id}::${stu.id}`] ?? 'P';
+        const meta = ATTENDANCE_META[st] ?? ATTENDANCE_META.P;
+        if (meta.category === 'present') present += 1;
+        else if (meta.category === 'excused') exc += meta.hours;
+        else unexc += meta.hours;
+      }
+      const pct = semSessions.length > 0 ? Math.round((present / semSessions.length) * 100) : 100;
+      lines.push([
+        `${idx + 1}.`,
+        stu.fullName,
+        String(stu.subgroup),
+        overall !== null ? overall.toFixed(2).replace('.', ',') : '',
+        String(stuGrades.length),
+        ...data.subjects.map((sub) => {
+          const avg = calcAverage(stuGrades.filter((g) => g.subjectId === sub.id));
+          return avg !== null ? avg.toFixed(2).replace('.', ',') : '';
+        }),
+        String(exc),
+        String(unexc),
+        String(exc + unexc),
+        `${pct}%`,
+      ]);
+    });
+    const csv =
+      '\uFEFF' +
+      lines.map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `curator-report-${data.groupId.replace(/[^a-zA-Z0-9_-]/g, '-')}-${viewedSemesterId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    notify('Сводный отчёт для куратора (CSV) скачан');
+  };
 
   const [editingSubId, setEditingSubId] = useState<string | null>(null);
   const [editSubName, setEditSubName] = useState('');
@@ -157,6 +234,7 @@ export function SettingsPage() {
   const [tgRep, setTgRep] = useState(data.telegramConfig.notifyReplacements);
   const [tgHw, setTgHw] = useState(data.telegramConfig.notifyHomework);
   const [tgPolls, setTgPolls] = useState(data.telegramConfig.notifyPolls);
+  const [tgDigest, setTgDigest] = useState(Boolean(data.telegramConfig.notifyMorningDigest));
 
   const roleMeta = currentUser ? ROLE_META[currentUser.role] : ROLE_META.student;
 
@@ -367,6 +445,47 @@ export function SettingsPage() {
             </button>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#fafafa] px-3.5 py-2.5 dark:border-[#ededed]/8 dark:bg-[#141415]">
+            <span className="text-xs font-medium text-[#525252] dark:text-[#a1a1a6]">
+              Моя подгруппа (по умолчанию в расписании)
+            </span>
+            <div className="inline-flex rounded-lg border border-[#171717]/10 bg-white p-0.5 dark:border-[#ededed]/10 dark:bg-[#19191b]">
+              {([1, 2] as const).map((sg) => (
+                <button
+                  key={sg}
+                  type="button"
+                  onClick={() => void updateProfileSubgroup(sg)}
+                  className={`rounded-md px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    currentUser?.subgroup === sg
+                      ? 'bg-[#2563eb] text-white'
+                      : 'text-[#6b6b70] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]'
+                  }`}
+                >
+                  {sg} п/г
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {IS_YANDEX_BACKEND && (inTelegram || currentUser?.telegramLinked) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#171717]/8 bg-[#fafafa] px-3.5 py-2.5 dark:border-[#ededed]/8 dark:bg-[#141415]">
+              <span className="text-xs text-[#525252] dark:text-[#a1a1a6]">
+                {currentUser?.telegramLinked
+                  ? `Telegram привязан${currentUser.telegramUsername ? ` (@${currentUser.telegramUsername})` : ''}`
+                  : 'Вход без пароля через Telegram'}
+              </span>
+              {currentUser?.telegramLinked ? (
+                <button type="button" onClick={() => void unlinkTelegram()} className={btnSecondary}>
+                  Отвязать
+                </button>
+              ) : (
+                <button type="button" onClick={() => void linkTelegram()} className={btnPrimary}>
+                  Привязать Telegram
+                </button>
+              )}
+            </div>
+          )}
+
           <button type="button" onClick={() => void logout()} className={`${btnDanger} w-full`}>
             <LogOut className="h-4 w-4" />
             Выйти из аккаунта
@@ -447,6 +566,56 @@ export function SettingsPage() {
           {canManage && (
             <div className="space-y-3 border-t border-[#171717]/8 pt-3 dark:border-[#ededed]/8">
               <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
+                  Семестры и архив (переключение не удаляет оценки)
+                </label>
+                <div className="space-y-1.5">
+                  {semesters.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#171717]/8 bg-[#fafafa] px-3 py-2 text-xs dark:border-[#ededed]/8 dark:bg-[#141415]"
+                    >
+                      <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                        {s.label}
+                      </span>
+                      {s.id === activeSemesterId ? (
+                        <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
+                          Текущий
+                        </Badge>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void setActiveSemester(s.id)}
+                          className="font-medium text-[#2563eb] hover:underline cursor-pointer dark:text-[#60a5fa]"
+                        >
+                          Сделать текущим
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={newSemLabel}
+                    onChange={(e) => setNewSemLabel(e.target.value)}
+                    placeholder="Новый семестр (напр. VII семестр · Осень 2027)"
+                    className={inputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (newSemLabel.trim().length < 2) return;
+                      void createSemester(newSemLabel.trim(), true).then(() => setNewSemLabel(''));
+                    }}
+                    className={btnSecondary}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Создать
+                  </button>
+                </div>
+              </div>
+              <div>
                 <label className="mb-1 block text-xs font-semibold text-[#525252] dark:text-[#a1a1a6]">
                   Название семестра
                 </label>
@@ -524,10 +693,18 @@ export function SettingsPage() {
             )}
           </div>
 
-          <button type="button" onClick={exportData} className={btnSecondary}>
-            <Download className="h-4 w-4" />
-            Скачать резервную копию (JSON)
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={exportData} className={btnSecondary}>
+              <Download className="h-4 w-4" />
+              Скачать резервную копию (JSON)
+            </button>
+            {canManage && (
+              <button type="button" onClick={handleExportCuratorReport} className={btnSecondary}>
+                <Download className="h-4 w-4" />
+                Отчёт для куратора (CSV)
+              </button>
+            )}
+          </div>
         </Card>
 
         {/* Telegram Bot template */}
@@ -598,6 +775,16 @@ export function SettingsPage() {
               />
               Отправлять новые опросы группы
             </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={tgDigest}
+                onChange={(e) => setTgDigest(e.target.checked)}
+                disabled={!canManage}
+                className="h-4 w-4 accent-[#2563eb]"
+              />
+              Утренняя сводка в 08:00 МСК (при настроенном YC-триггере)
+            </label>
           </div>
 
           {canManage && (
@@ -611,6 +798,7 @@ export function SettingsPage() {
                     notifyReplacements: tgRep,
                     notifyHomework: tgHw,
                     notifyPolls: tgPolls,
+                    notifyMorningDigest: tgDigest,
                   })
                 }
                 className={btnSecondary}
@@ -618,18 +806,32 @@ export function SettingsPage() {
                 Сохранить настройки
               </button>
               {IS_YANDEX_BACKEND && (
-                <button
-                  type="button"
-                  disabled={tgTesting || !tgChat.trim()}
-                  onClick={() => {
-                    setTgTesting(true);
-                    void sendTelegramTest(tgChat.trim()).finally(() => setTgTesting(false));
-                  }}
-                  className={btnSecondary}
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  {tgTesting ? 'Отправка...' : 'Отправить тест'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={tgTesting || !tgChat.trim()}
+                    onClick={() => {
+                      setTgTesting(true);
+                      void sendTelegramTest(tgChat.trim()).finally(() => setTgTesting(false));
+                    }}
+                    className={btnSecondary}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {tgTesting ? 'Отправка...' : 'Отправить тест'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tgDigestSending || !tgChat.trim()}
+                    onClick={() => {
+                      setTgDigestSending(true);
+                      void sendTelegramDigest(tgChat.trim()).finally(() => setTgDigestSending(false));
+                    }}
+                    className={btnSecondary}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {tgDigestSending ? 'Отправка...' : 'Сводка сейчас'}
+                  </button>
+                </>
               )}
             </div>
           )}
