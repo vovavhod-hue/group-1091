@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bell,
   BookOpen,
   Check,
   CheckCircle2,
   Crown,
   Database,
   Download,
+  ExternalLink,
   LogOut,
   Mail,
   Pencil,
@@ -20,6 +22,7 @@ import {
 } from 'lucide-react';
 import { ATTENDANCE_META, CONTROL_TYPE_LABELS, ROLE_META, SUBJECT_COLORS } from '../config/groups';
 import { useApp } from '../context/AppContext';
+import { getExistingPushSubscription, isPushSupported } from '../lib/push';
 import { SUPABASE_URL } from '../lib/supabase';
 import { isInsideTelegram } from '../lib/telegram';
 import { IS_YANDEX_BACKEND, YANDEX_API_URL, ycGet } from '../lib/ycApi';
@@ -32,6 +35,7 @@ import {
   btnSecondary,
   Card,
   inputClass,
+  Modal,
   SectionHeader,
 } from '../components/ui';
 
@@ -64,6 +68,9 @@ export function SettingsPage() {
     updateTelegramConfig,
     sendTelegramTest,
     sendTelegramDigest,
+    enablePushNotifications,
+    disablePushNotifications,
+    sendTestPush,
     exportData,
     notify,
     refreshData,
@@ -83,7 +90,15 @@ export function SettingsPage() {
   const [tgTesting, setTgTesting] = useState(false);
   const [tgDigestSending, setTgDigestSending] = useState(false);
   const [newSemLabel, setNewSemLabel] = useState('');
+  const [installModalOpen, setInstallModalOpen] = useState(false);
+  const [pushSubscribed, setPushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const inTelegram = isInsideTelegram();
+  const pushSupported = isPushSupported();
+
+  useEffect(() => {
+    void getExistingPushSubscription().then((sub) => setPushSubscribed(Boolean(sub)));
+  }, []);
 
   const handleExportCuratorReport = () => {
     const semGrades = data.grades.filter((g) => (g.semesterId || '2026-fall') === viewedSemesterId);
@@ -681,17 +696,100 @@ export function SettingsPage() {
                 ? 'Портал уже установлен как приложение'
                 : canInstallPwa
                   ? 'Можно установить прямо сейчас'
-                  : 'В меню Яндекс / Chrome / Safari нажмите «На экран Домой» или «Установить»'}
+                  : 'Бесплатно на iPhone (PWA) и Android (PWA или APK)'}
             </span>
-            {isPwaInstalled ? (
-              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-            ) : (
-              <button type="button" onClick={() => void promptInstallPwa()} className={btnPrimary}>
-                <Download className="h-4 w-4" />
-                Установить
+            <div className="flex flex-wrap gap-2">
+              {isPwaInstalled ? (
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+              ) : canInstallPwa ? (
+                <button type="button" onClick={() => void promptInstallPwa()} className={btnPrimary}>
+                  <Download className="h-4 w-4" />
+                  Установить
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setInstallModalOpen(true)}
+                className={btnSecondary}
+              >
+                <Smartphone className="h-4 w-4" />
+                iPhone / Android
               </button>
-            )}
+            </div>
           </div>
+
+          {IS_YANDEX_BACKEND && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[#171717]/8 bg-[#fafafa] px-4 py-3 dark:border-[#ededed]/8 dark:bg-[#141415]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#171717] dark:text-[#ededed]">
+                  <Bell className="h-4 w-4 text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
+                  Push-уведомления (оценки, пропуски, замены, ДЗ)
+                </div>
+                <Badge
+                  className={
+                    pushSubscribed
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
+                      : 'border-[#171717]/10 bg-white text-[#6b6b70] dark:border-[#ededed]/12 dark:bg-[#232325] dark:text-[#85858b]'
+                  }
+                >
+                  {pushSubscribed ? 'Включены' : 'Выключены'}
+                </Badge>
+              </div>
+              {!pushSupported ? (
+                <p className="text-[11px] text-[#6b6b70] dark:text-[#85858b]">
+                  На iPhone сначала добавьте портал на экран «Домой» через Safari (iOS 16.4+), затем включите уведомления здесь.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {pushSubscribed ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={() => {
+                          setPushBusy(true);
+                          void sendTestPush().finally(() => setPushBusy(false));
+                        }}
+                        className={btnSecondary}
+                      >
+                        Тест уведомления
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pushBusy}
+                        onClick={() => {
+                          setPushBusy(true);
+                          void disablePushNotifications()
+                            .then(() => setPushSubscribed(false))
+                            .finally(() => setPushBusy(false));
+                        }}
+                        className={btnDanger}
+                      >
+                        Отключить
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={pushBusy || !data.pushConfigured}
+                      onClick={() => {
+                        setPushBusy(true);
+                        void enablePushNotifications()
+                          .then((res) => {
+                            if (res.ok) setPushSubscribed(true);
+                          })
+                          .finally(() => setPushBusy(false));
+                      }}
+                      className={btnPrimary}
+                    >
+                      <Bell className="h-4 w-4" strokeWidth={1.5} />
+                      {data.pushConfigured ? 'Включить уведомления' : 'Не настроено на сервере'}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={exportData} className={btnSecondary}>
@@ -1070,6 +1168,44 @@ export function SettingsPage() {
           </div>
         )}
       </Card>
+
+      <Modal
+        open={installModalOpen}
+        title="Установка на iPhone и Android"
+        onClose={() => setInstallModalOpen(false)}
+      >
+        <div className="space-y-4 text-xs leading-relaxed text-[#525252] dark:text-[#a1a1a6]">
+          <div className="rounded-xl border border-[#171717]/8 bg-[#fafafa] p-3.5 dark:border-[#ededed]/8 dark:bg-[#141415]">
+            <div className="mb-1.5 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+              iPhone (iOS) — бесплатно, без App Store
+            </div>
+            <ol className="list-decimal space-y-1 pl-4">
+              <li>Откройте портал в браузере <strong>Safari</strong>.</li>
+              <li>Нажмите кнопку <strong>«Поделиться»</strong> (квадрат со стрелкой вверх).</li>
+              <li>Выберите <strong>«На экран «Домой»»</strong> → <strong>«Добавить»</strong>.</li>
+              <li>Откройте иконку с рабочего стола — на iOS 16.4+ сразу заработают и Push-уведомления.</li>
+            </ol>
+          </div>
+
+          <div className="rounded-xl border border-[#171717]/8 bg-[#fafafa] p-3.5 dark:border-[#ededed]/8 dark:bg-[#141415]">
+            <div className="mb-1.5 text-sm font-medium text-[#171717] dark:text-[#ededed]">
+              Android — файл APK или быстрая установка PWA
+            </div>
+            <p className="mb-2.5">
+              Можно поставить прямо из браузера (меню → «Установить приложение») либо скачать готовый файл <code>group-1091.apk</code> с GitHub Releases:
+            </p>
+            <a
+              href="https://github.com/vovavhod-hue/group-1091/releases/latest/download/group-1091.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${btnPrimary} w-full`}
+            >
+              <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
+              Скачать Android APK (group-1091.apk)
+            </a>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

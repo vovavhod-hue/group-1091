@@ -274,6 +274,8 @@ export interface GroupDataStore {
   };
   telegramConfigured?: boolean;
   polytechConfigured?: boolean;
+  pushConfigured?: boolean;
+  vapidPublicKey?: string;
   gradeSheetsConfigured?: boolean;
 }
 

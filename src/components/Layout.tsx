@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import { ROLE_META } from '../config/groups';
 import { useApp } from '../context/AppContext';
-import { getTelegramWebApp } from '../lib/telegram';
+import { isNativeApp } from '../lib/native';
+import { getTelegramWebApp, isInsideTelegram } from '../lib/telegram';
 import { getInitials } from '../lib/utils';
 import { RouteId } from '../types';
 import { BrandMark } from './ui';
@@ -57,6 +58,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
     promptInstallPwa,
   } = useApp();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(() => {
+    try {
+      return localStorage.getItem('grouphub_install_banner_off') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const showInstallBanner =
+    !isPwaInstalled &&
+    !isNativeApp() &&
+    !isInsideTelegram() &&
+    !installBannerDismissed;
 
   const pendingHomeworkCount = data.homework.filter(
     (hw) => !data.homeworkDoneIds.includes(hw.id)
@@ -315,6 +328,39 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 className="font-medium underline underline-offset-2 cursor-pointer"
               >
                 Повторить
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Mobile install prompt banner (iPhone + Android) */}
+        {showInstallBanner && (
+          <div className="border-b border-[#171717]/8 bg-white px-3.5 py-2 text-xs lg:hidden dark:border-[#ededed]/8 dark:bg-[#19191b]">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('settings')}
+                className="flex min-w-0 items-center gap-2 text-left text-[#171717] cursor-pointer dark:text-[#ededed]"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0 text-[#2563eb] dark:text-[#60a5fa]" strokeWidth={1.5} />
+                <span className="truncate font-medium">
+                  Установить на телефон (iPhone / Android APK)
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Скрыть подсказку"
+                onClick={() => {
+                  setInstallBannerDismissed(true);
+                  try {
+                    localStorage.setItem('grouphub_install_banner_off', '1');
+                  } catch {
+                    // noop
+                  }
+                }}
+                className="shrink-0 rounded p-1 text-[#6b6b70] hover:bg-[#f4f4f5] dark:text-[#85858b] dark:hover:bg-[#232325]"
+              >
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
             </div>
           </div>

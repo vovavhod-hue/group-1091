@@ -25,6 +25,11 @@ import {
   syncTelegramColors,
   tgHaptic,
 } from '../lib/telegram';
+import { attachNativeBackButton, syncNativeStatusBar } from '../lib/native';
+import {
+  createBrowserPushSubscription,
+  removeBrowserPushSubscription,
+} from '../lib/push';
 import {
   Announcement,
   AttendanceSession,
@@ -257,6 +262,9 @@ interface AppContextValue {
   updateTelegramConfig: (cfg: GroupDataStore['telegramConfig']) => Promise<void>;
   sendTelegramTest: (chatId?: string) => Promise<AuthResult>;
   sendTelegramDigest: (chatId?: string) => Promise<AuthResult>;
+  enablePushNotifications: () => Promise<AuthResult>;
+  disablePushNotifications: () => Promise<AuthResult>;
+  sendTestPush: () => Promise<AuthResult>;
   exportData: () => void;
 }
 
@@ -306,11 +314,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [data.activeSemesterId, semesterInitialized]);
 
+  const routeRef = useRef<RouteId>(route);
+  routeRef.current = route;
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     saveThemePreference(theme);
     syncTelegramColors(theme);
+    void syncNativeStatusBar(theme);
   }, [theme]);
+
+  useEffect(() => {
+    return attachNativeBackButton(
+      () => routeRef.current === 'dashboard',
+      () => {
+        setRoute('dashboard');
+        window.location.hash = '#/dashboard';
+      }
+    );
+  }, []);
 
   useEffect(() => {
     initTelegramWebApp((scheme) => {
@@ -1168,6 +1190,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [notify]
   );
+
+  const enablePushNotifications = useCallback(async (): Promise<AuthResult> => {
+    if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно на Yandex Cloud.' };
+    const pubKey = data.vapidPublicKey || '';
+    const subRes = await createBrowserPushSubscription(pubKey);
+    if (!subRes.ok) {
+      notify(subRes.error, 'error');
+      return { ok: false, error: subRes.error };
+    }
+    const res = await ycPost('push.subscribe', { subscription: subRes.subscription });
+    if (!res.ok) {
+      notify(res.error || 'Не удалось сохранить подписку', 'error');
+      return { ok: false, error: res.error };
+    }
+    tgHaptic('success');
+    notify('Push-уведомления включены');
+    return { ok: true };
+  }, [data.vapidPublicKey, notify]);
+
+  const disablePushNotifications = useCallback(async (): Promise<AuthResult> => {
+    const endpoint = await removeBrowserPushSubscription();
+    if (IS_YANDEX_BACKEND && endpoint) {
+      await ycPost('push.unsubscribe', { endpoint });
+    }
+    notify('Push-уведомления отключены', 'info');
+    return { ok: true };
+  }, [notify]);
+
+  const sendTestPush = useCallback(async (): Promise<AuthResult> => {
+    if (!IS_YANDEX_BACKEND) return { ok: false, error: 'Доступно на Yandex Cloud.' };
+    const res = await ycPost<{ ok: boolean; sent?: number }>('push.test', {});
+    if (!res.ok) {
+      notify(res.error || 'Не удалось отправить тестовый push', 'error');
+      return { ok: false, error: res.error };
+    }
+    notify('Тестовое уведомление отправлено');
+    return { ok: true };
+  }, [notify]);
 
   const updateProfileName = useCallback(
     async (name: string) => {
@@ -2157,7 +2217,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     addHomework, deleteHomework, toggleHomeworkDone,
     addLabTopic, deleteLabTopic, joinLabQueue, leaveLabQueue, callNextInQueue, markQueueEntryDone,
     addMaterial, deleteMaterial, createPoll, votePoll, togglePollClosed, deletePoll,
-    updateSemesterLabel, updateTelegramConfig, sendTelegramTest, sendTelegramDigest, exportData,
+    updateSemesterLabel, updateTelegramConfig, sendTelegramTest, sendTelegramDigest,
+    enablePushNotifications, disablePushNotifications, sendTestPush, exportData,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

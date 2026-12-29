@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const {
   hashPassword,
   verifyPassword,
@@ -24,6 +25,70 @@ const {
   buildMorningDigestHtml,
 } = require('./telegram');
 const { syncGroupGradesFromSheets } = require('./sheets');
+const {
+  isPushConfigured,
+  getVapidPublicKey,
+  normalizeSubscription,
+  sendWebPush,
+} = require('./push');
+
+function pushKey(endpoint) {
+  return crypto.createHash('sha256').update(String(endpoint)).digest('hex').slice(0, 24);
+}
+
+async function notifyGroupPush(gId, payload, excludeUserId) {
+  if (!isPushConfigured()) return;
+  try {
+    const subs = await listItemsByPk(`g#${gId}#pushSubs`);
+    for (const row of subs) {
+      const item = row.data;
+      if (!item || !item.subscription) continue;
+      if (excludeUserId && item.userId === excludeUserId) continue;
+      try {
+        await sendWebPush(item.subscription, payload);
+      } catch (err) {
+        const code = err && err.statusCode;
+        if (code === 404 || code === 410) {
+          await deleteItem(`g#${gId}#pushSubs`, row.sk);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('notifyGroupPush failed:', err && err.message);
+  }
+}
+
+async function notifyUserDirect(gId, studentId, { title, body, url, tgHtml, tag }) {
+  if (!studentId) return;
+  if (isPushConfigured()) {
+    try {
+      const subs = await listItemsByPk(`g#${gId}#pushSubs`);
+      for (const row of subs) {
+        if (!row.data || row.data.userId !== studentId || !row.data.subscription) continue;
+        try {
+          await sendWebPush(row.data.subscription, { title, body, url, tag });
+        } catch (err) {
+          const code = err && err.statusCode;
+          if (code === 404 || code === 410) {
+            await deleteItem(`g#${gId}#pushSubs`, row.sk);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Direct push failed:', err && err.message);
+    }
+  }
+  if (isTelegramConfigured() && tgHtml) {
+    try {
+      const link = await getItem(`u#${studentId}`, 'telegram');
+      if (link && link.tgId) {
+        await sendTelegramMessage(link.tgId, tgHtml);
+      }
+    } catch (err) {
+      console.error('Direct TG notify failed:', err && err.message);
+    }
+  }
+}
 
 const DEFAULT_SEMESTERS = [
   { id: '2026-fall', label: 'V семестр · Осень 2026', archived: true },
@@ -362,6 +427,8 @@ async function loadFullGroupState(user) {
       },
       telegramConfigured: isTelegramConfigured(),
       polytechConfigured: isPolytechConfigured(),
+      pushConfigured: isPushConfigured(),
+      vapidPublicKey: getVapidPublicKey(),
       gradeSheetsConfigured: Boolean(
         gradeSheetsMeta && Array.isArray(gradeSheetsMeta.sources) && gradeSheetsMeta.sources.length > 0
       ),
@@ -389,6 +456,7 @@ async function handleRequest(event, context, meta) {
         smtpConfigured: isSmtpConfigured(),
         telegramConfigured: isTelegramConfigured(),
         polytechConfigured: isPolytechConfigured(),
+        pushConfigured: isPushConfigured(),
       });
     }
 
@@ -1296,12 +1364,77 @@ async function handleRequest(event, context, meta) {
         console.error('Telegram announcement notify failed:', tgErr && tgErr.message);
       }
 
+      await notifyGroupPush(
+        gId,
+        {
+          title: saved.kind === 'replacement' ? 'Замена расписания' : saved.title || 'Новое объявление',
+          body: saved.kind === 'replacement' ? `${saved.title || ''} ${saved.body || ''}`.trim() : saved.body || '',
+          url: './#/schedule',
+          tag: `ann-${id}`,
+        },
+        user.id
+      );
+
       return respond(200, { item: saved });
     }
     if (action === 'announcement.delete') {
       if (!isManager) return respond(403, { error: 'Недостаточно прав.' });
       await deleteItem(`g#${gId}#announcements`, String(body.id || ''));
       return respond(200, { ok: true });
+    }
+
+    // --- WEB PUSH ---
+    if (action === 'push.subscribe') {
+      if (!isPushConfigured()) {
+        return respond(503, { error: 'Web Push не настроен на сервере.' });
+      }
+      const sub = normalizeSubscription(body.subscription);
+      if (!sub) return respond(400, { error: 'Некорректные данные подписки.' });
+      const sk = pushKey(sub.endpoint);
+      await upsertItem(`g#${gId}#pushSubs`, sk, {
+        userId: user.id,
+        subscription: sub,
+        createdAt: new Date().toISOString(),
+      });
+      return respond(200, { ok: true });
+    }
+    if (action === 'push.unsubscribe') {
+      const endpoint = String(body.endpoint || '').trim();
+      if (endpoint) {
+        const sk = pushKey(endpoint);
+        const existing = await getItem(`g#${gId}#pushSubs`, sk);
+        if (existing && existing.userId === user.id) {
+          await deleteItem(`g#${gId}#pushSubs`, sk);
+        }
+      }
+      return respond(200, { ok: true });
+    }
+    if (action === 'push.test') {
+      if (!isPushConfigured()) {
+        return respond(503, { error: 'Web Push не настроен на сервере.' });
+      }
+      const subs = await listItemsByPk(`g#${gId}#pushSubs`);
+      const mine = subs.filter((x) => x.data && x.data.userId === user.id && x.data.subscription);
+      if (mine.length === 0) {
+        return respond(404, { error: 'Сначала включите уведомления на этом устройстве.' });
+      }
+      let sent = 0;
+      for (const row of mine) {
+        try {
+          await sendWebPush(row.data.subscription, {
+            title: `Группа ${gId}`,
+            body: 'Уведомления работают — сюда придут оценки, пропуски и замены.',
+            url: './#/dashboard',
+            tag: 'push-test',
+          });
+          sent += 1;
+        } catch (err) {
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            await deleteItem(`g#${gId}#pushSubs`, row.sk);
+          }
+        }
+      }
+      return respond(sent > 0 ? 200 : 502, { ok: sent > 0, sent });
     }
 
     // --- GRADES ---
@@ -1345,6 +1478,19 @@ async function handleRequest(event, context, meta) {
         semesterId: String(raw.semesterId || (activeSemMeta && activeSemMeta.id) || '2027-spring'),
       };
       await upsertItem(`g#${gId}#grades`, id, saved);
+
+      if (saved.studentId !== user.id) {
+        const sub = await getItem(`g#${gId}#subjects`, saved.subjectId);
+        const subName = sub ? sub.shortName || sub.name : 'Предмет';
+        await notifyUserDirect(gId, saved.studentId, {
+          title: `Новая оценка · ${subName}`,
+          body: `Оценка «${saved.value}» (${saved.label}, ${saved.date})`,
+          url: './#/grades',
+          tag: `grade-${id}`,
+          tgHtml: `<b>Новая оценка · ${escapeHtml(subName)}</b>\nВыставлено: <b>${saved.value}</b> (${escapeHtml(saved.label)}, ${escapeHtml(saved.date)})`,
+        });
+      }
+
       return respond(200, { item: saved });
     }
     if (action === 'grade.delete') {
@@ -1405,6 +1551,28 @@ async function handleRequest(event, context, meta) {
         return respond(400, { error: 'Неверный статус.' });
       }
       await upsertItem(`g#${gId}#attRecords`, key, { status });
+      if (status !== 'P' && body.studentId && body.studentId !== user.id) {
+        const ses = await getItem(`g#${gId}#attSessions`, String(body.sessionId || ''));
+        const sub = ses && ses.subjectId ? await getItem(`g#${gId}#subjects`, ses.subjectId) : null;
+        const subName = sub ? sub.shortName || sub.name : 'Пара';
+        const statusText =
+          status === 'N'
+            ? 'Пропуск без уваж. причины (Н)'
+            : status === 'O'
+              ? 'Объяснительная (О)'
+              : status === 'B'
+                ? 'Больничный (Б)'
+                : status === 'Z'
+                  ? 'Заявление (З)'
+                  : 'Пропуск';
+        await notifyUserDirect(gId, String(body.studentId), {
+          title: `Посещаемость · ${subName}`,
+          body: `${statusText}${ses && ses.date ? ` · ${ses.date}` : ''}`,
+          url: './#/attendance',
+          tag: `att-${key}`,
+          tgHtml: `<b>Посещаемость · ${escapeHtml(subName)}</b>\n${escapeHtml(statusText)}${ses && ses.date ? ` (${escapeHtml(ses.date)}, ${ses.pairNumber} п.)` : ''}`,
+        });
+      }
       return respond(200, { ok: true });
     }
     if (action === 'attendance.deleteSession') {
@@ -1451,6 +1619,17 @@ async function handleRequest(event, context, meta) {
       } catch (tgErr) {
         console.error('Telegram homework notify failed:', tgErr && tgErr.message);
       }
+
+      await notifyGroupPush(
+        gId,
+        {
+          title: 'Новое домашнее задание',
+          body: `${saved.title || ''}${saved.dueDate ? ` · до ${saved.dueDate}` : ''}`,
+          url: './#/homework',
+          tag: `hw-${id}`,
+        },
+        user.id
+      );
 
       return respond(200, { item: saved });
     }
@@ -1614,6 +1793,17 @@ async function handleRequest(event, context, meta) {
       } catch (tgErr) {
         console.error('Telegram poll notify failed:', tgErr && tgErr.message);
       }
+
+      await notifyGroupPush(
+        gId,
+        {
+          title: 'Новый опрос группы',
+          body: question,
+          url: './#/useful',
+          tag: `poll-${id}`,
+        },
+        user.id
+      );
 
       const clientPoll = saved.anonymous
         ? {

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Группа 1091</string>
+    <string name="title_activity_main">Группа 1091</string>
+    <string name="package_name">ru.group1091.portal</string>
+    <string name="custom_url_scheme">ru.group1091.portal</string>
+</resources>

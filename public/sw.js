@@ -1,4 +1,4 @@
-const CACHE_NAME = 'grouphub-1091-v20';
+const CACHE_NAME = 'grouphub-1091-v21';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './favicon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -52,6 +52,61 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => cached);
       return cached || fetchPromise;
+    })
+  );
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Группа 24290907/1091',
+    body: 'Новое обновление на портале',
+    url: './#/dashboard',
+    tag: 'group1091',
+  };
+  try {
+    if (event.data) {
+      const json = event.data.json();
+      payload = { ...payload, ...json };
+    }
+  } catch {
+    if (event.data) payload.body = event.data.text();
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: payload.tag,
+      renotify: true,
+      data: { url: payload.url || './#/dashboard' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || './#/dashboard';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            try {
+              const abs = new URL(targetUrl, self.location.origin).href;
+              return client.navigate(abs);
+            } catch {
+              return client;
+            }
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
     })
   );
 });
